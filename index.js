@@ -1,0 +1,75 @@
+import express from 'express';
+import cookies from 'cookie-parser';
+import { randomBytes, createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { DB, client, migrate } from './database.js';
+import { api } from './api.mjs';
+import { shell } from './ui.mjs';
+import { importPage } from './imports.mjs';
+
+const app=express();
+export default app;
+const origin=new URL(process.env.APP_ORIGIN).origin;
+const secure=origin.startsWith('https://');
+if (!secure && !['localhost','127.0.0.1'].includes(new URL(origin).hostname)) throw Error('APP_ORIGIN must use HTTPS');
+const allow=new Set((process.env.ALLOWED_EMAILS||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean));
+if (!allow.size || !process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) throw Error('Configure Google credentials and ALLOWED_EMAILS');
+const callback=origin+'/auth/callback';
+const cookie={httpOnly:true, secure, sameSite:'lax',path:'/'};
+const prefix=secure?'__Host-corn-':'corn-';
+const token=()=>randomBytes(32).toString('hex');
+const hash=value=>createHash('sha256').update(value).digest('hex');
+const file=name=>fileURLToPath(new URL(name,import.meta.url));
+let ready;
+app.use(cookies(),express.text({type:'application/json',limit:'1mb'}));
+app.use(async(req,res,next)=>{
+  res.set('Cache-Control','private, no-store');
+  ready ||= migrate().catch(e=>{ready=undefined;throw e});
+  await ready;
+  next();
+});
+app.get('/auth/login',(req,res)=>{
+  const state=token();
+  res.cookie(prefix+'state',state,{...cookie,maxAge:600000});
+  const query=new URLSearchParams({client_id:process.env.GOOGLE_CLIENT_ID,redirect_uri:callback,response_type:'code',scope:'openid email',state});
+  res.redirect('https://accounts.google.com/o/oauth2/v2/auth?'+query);
+});
+app.get('/auth/callback',async(req,res)=>{
+  const state=req.cookies[prefix+'state'];
+  res.clearCookie(prefix+'state',cookie);
+  if(!state || req.query.state!==state || typeof req.query.code!=='string') return res.status(400).send('Sign-in expired. Open the app again.');
+  const exchange=await fetch('https://oauth2.googleapis.com/token',{method:'POST',body:new URLSearchParams({code:req.query.code,grant_type:'authorization_code',redirect_uri:callback,client_id:process.env.GOOGLE_CLIENT_ID,client_secret:process.env.GOOGLE_CLIENT_SECRET})});
+  if(!exchange.ok) return res.sendStatus(401);
+  const {access_token}=await exchange.json();
+  const profile=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+access_token}});
+  if(!profile.ok) return res.sendStatus(401);
+  const {sub,email,email_verified}=await profile.json();
+  if(!sub || email_verified!==true || !allow.has(email?.toLowerCase())) return res.status(403).send('This Google account is not invited.');
+  const key=token(), maxAge=90*86400000;
+  await client.batch([{sql:'DELETE FROM sessions WHERE expires<=?',args:[Date.now()]},{sql:'INSERT INTO sessions VALUES (?,?,?,?)',args:[hash(key),sub,email.toLowerCase(),Date.now()+maxAge]}],'write');
+  res.cookie(prefix+'session',key,{...cookie,maxAge}).redirect('/');
+});
+app.use(async(req,res,next)=>{
+  const key=req.cookies[prefix+'session'];
+  const session=typeof key==='string' && (await client.execute({sql:'SELECT subject,email FROM sessions WHERE hash=? AND expires>?',args:[hash(key),Date.now()]})).rows[0];
+  if(!session || !allow.has(session.email)) return req.path.startsWith('/api/')?res.sendStatus(401):res.redirect('/auth/login');
+  res.locals.session=session;
+  if(req.method==='POST' && req.get('origin')!==origin) return res.sendStatus(403);
+  next();
+});
+app.post('/auth/logout',async(req,res)=>{
+  await client.execute({sql:'DELETE FROM sessions WHERE hash=?',args:[hash(req.cookies[prefix+'session'])]});
+  res.clearCookie(prefix+'session',cookie).redirect('/');
+});
+app.use('/api',async(req,res)=>{
+  const {email,subject}=res.locals.session;
+  const request=new Request(origin+req.originalUrl,{method:req.method,headers:{'content-type':req.get('content-type')||'','origin':origin},body:req.method==='POST'?req.body:undefined});
+  const result=await api(request,{DB},subject,email);
+  res.status(result.status).type('application/json').send(await result.text());
+});
+app.get('/manifest.webmanifest',(req,res)=>res.json({name:'Cornucopia',short_name:'Cornucopia',display:'standalone',start_url:'/',theme_color:'#2D5DB0'}));
+app.get('/',(req,res)=>res.send(shell().replace('</head>','<link rel="manifest" href="/manifest.webmanifest"></head>')));
+app.get('/imports',(req,res)=>res.send(importPage));
+app.get('/theme.css',(req,res)=>res.sendFile(file('./theme.css')));
+app.use('/fonts',express.static(file('./fonts')));
+app.use((err,req,res,next)=>res.status(500).send('Service unavailable. Check the server configuration.'));

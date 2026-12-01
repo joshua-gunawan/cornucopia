@@ -1,8 +1,12 @@
 import { createClient } from '@libsql/client';
 import { readFile } from 'node:fs/promises';
 
-export const client = createClient({url: process.env.DATABASE_URL || 'file:cornucopia.db', authToken:process.env.DATABASE_AUTH_TOKEN});
-if (process.env.VERCEL && !/^(libsql|https):\/\//.test(process.env.DATABASE_URL || '')) throw Error('Vercel requires a remote DATABASE_URL');
+const databaseUrl = process.env.DATABASE_URL?.trim() || process.env.TURSO_DATABASE_URL?.trim();
+const authToken = process.env.DATABASE_AUTH_TOKEN?.trim() || process.env.TURSO_AUTH_TOKEN?.trim();
+if ((process.env.VERCEL || process.env.VERCEL_ENV) && !/^(libsql|https):\/\//.test(databaseUrl || '')) {
+  throw Error('Set DATABASE_URL to a remote libSQL database in Vercel Environment Variables, then redeploy.');
+}
+export const client = createClient({url:databaseUrl || 'file:cornucopia.db', authToken});
 
 export async function migrate() {
   const tx = await client.transaction('write');

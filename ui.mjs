@@ -16,14 +16,25 @@ function client(installNumbers){
   const sum=(arr,fn)=>arr.reduce((v,r)=>v+Number(fn(r)||0),0);
   const getBudget=id=>id===null?{name:'Unbudgeted',scope:'personal'}:data.budgets.find(b=>String(b.id)===String(id));
   const spent=id=>sum(data.expenses.filter(x=>String(x.budget_id)===String(id)),x=>x.amount);
-  const balance=b=>Number(b.limit_idr)-spent(b.id);
+  const available=b=>Number(b.limit_idr)+Number(b.opening||0)+Number(b.adjustment||0);
+  const balance=b=>available(b)-spent(b.id);
   const top=(title,extra='')=>'<div class="topline"><h2>'+title+'</h2>'+extra+'</div>';
   const card=html=>'<section class="card">'+html+'</section>';
   const empty=(text,action='')=>'<div class="empty"><p>'+text+'</p>'+action+'</div>';
   const metric=(label,value,glyph,gold=false)=>card('<div class="metric"><div class="glyph '+(gold?'gold':'')+'">'+icon(glyph)+'</div><div><span>'+label+'</span><b class="money">'+value+'</b></div></div>');
   function budgetRow(b,editable){
     const cost=spent(b.id);
-    return '<div class="budgetline '+(balance(b)<0?'warn':'')+'"><div class="spread"><strong>'+safe(b.name)+'</strong>'+(editable?btn('budget',icon('edit')+'<span class="sr"> Edit</span>','smallbtn',b.id):'')+'</div><div class="bar"><i style="width:'+Math.min(100,Math.max(0,100*cost/Math.max(1,b.limit_idr)))+'%"></i></div><p class="bartext">'+fmt(cost)+' of '+fmt(b.limit_idr)+' · '+safe(b.scope)+'</p></div>'}
+    const controls=editable?btn('budget',icon('edit')+'<span class="sr"> Edit '+safe(b.name)+'</span>','smallbtn',b.id):'';
+    const match=editable&&data.cycle.start<=data.cycle.today?btn('match-pocket','Match bank balance','smallbtn',b.id):'';
+    const parts=[fmt(b.limit_idr)+' allocated'];
+    if(b.opening)parts.push(fmt(b.opening)+' carried in');
+    if(b.adjustment)parts.push(fmt(b.adjustment)+' bank adjustment');
+    parts.push(fmt(cost)+' spent');
+    return '<div class="budgetline '+(balance(b)<0?'warn':'')+'"><div class="spread"><strong>'+safe(b.name)+'</strong>'+controls+'</div>'+
+      '<p><b>'+fmt(balance(b))+' remaining</b></p><div class="bar"><i style="width:'+Math.min(100,Math.max(0,100*cost/Math.max(1,available(b))))+'%"></i></div>'+
+      '<p class="bartext">'+parts.join(' · ')+'</p><p class="bartext">'+safe(b.scope)+' · '+(b.rollover?'Rolls over':'Resets each month')+'</p>'+match+'</div>';
+  }
+
   function expenseRow(x){return '<div class="row"><div><strong>'+(x.mine?btn('edit-expense',safe(x.note||x.category)+' '+icon('edit'),'plain',x.id):safe(x.note||x.category))+'</strong><small>'+pretty(x.day)+' · '+safe(getBudget(x.budget_id)?.name||'Budget')+' · '+safe(x.category)+'</small></div><strong>'+fmt(x.amount)+'</strong></div>'}
   function home(){const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||data.budgets.find(b=>b.name.toLowerCase()==='daily expense');const closed=data.cycle.end<data.cycle.today;const days=Math.max(1,Math.round((Date.parse(data.cycle.end)-Date.parse(data.cycle.start>data.cycle.today?data.cycle.start:data.cycle.asOf))/86400000)+1);return '<section class="hero"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+'</h2><div class="big">'+(daily?fmt(closed?balance(daily):Math.max(0,Math.floor(balance(daily)/days))):'—')+'</div><p class="detail">'+(daily?fmt(balance(daily))+(closed?' at cycle end':' left in Daily Expense · '+days+' days left'):'Set Daily Expense in Budgets to see your allowance.')+'</p><div class="herofoot">'+(data.cycle.isCurrent?btn('inbox','Review suggestions ('+data.suggestions.length+')','quiet'):btn('inbox','Review suggestions','quiet'))+'</div></section><div class="stats">'+['personal','shared'].map((s,i)=>metric((i?'Shared':'Personal')+' remaining',fmt(sum(data.budgets.filter(b=>b.scope===s),balance)),i?'shared':'user',!!i)).join('')+'</div><div class="grid">'+card(top('Budget usage',btn('budgets','View all','smallbtn'))+(data.budgets.slice(0,4).map(b=>budgetRow(b,false)).join('')||empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets'))))+card(top('Recent expenses',btn('expenses','View all','smallbtn'))+(data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4).map(expenseRow).join('')||empty('Expenses you record this month will appear here.')))+'</div>'}
   function incomePanel(scope){
@@ -181,7 +192,17 @@ function client(installNumbers){
      }
      form.addEventListener('input',validate);validate();return;
     }
-    if(['budget','daily'].includes(cmd)){const b=data.budgets.find(x=>String(x.id)===String(id));modal(b?'Edit budget':'Create budget',field('name','Budget name','text',b?.name||(cmd==='daily'?'Daily Expense':''),'maxlength="80"')+(b?'<div class="muted">'+safe(b.scope)+' budget</div>':select('scope','Visibility',scopeList,id==='shared'?'shared':'personal'))+field('limit_idr','Cycle limit (IDR)','number',b?.limit_idr??0,'min="0" step="1"'),'budget','Save budget',b?{id:b.id,scope:b.scope}:{});return}
+    if(cmd==='match-pocket'){
+      const b=getBudget(id);
+      modal('Match '+b.name+' to bank','<p>App balance on '+pretty(data.cycle.asOf)+': <b>'+fmt(b.bank_balance)+'</b></p>'+
+        field('amount','Actual bank pocket balance (IDR)','number',Math.max(0,b.bank_balance),'step="1" min="0"')+
+        '<output aria-live="polite"></output><p class="muted">This adjustment only affects this pocket.</p>',
+        'match-pocket','Save adjustment',{budget_id:id,day:data.cycle.asOf,expected:b.bank_balance});
+      const form=dialog.querySelector('form');
+      function preview(){form.querySelector('output').textContent='Adjustment '+fmt(numeric(form.elements.amount.value)-b.bank_balance)}
+      form.addEventListener('input',preview);preview();return;
+    }
+    if(['budget','daily'].includes(cmd)){const b=data.budgets.find(x=>String(x.id)===String(id));modal(b?'Edit budget':'Create budget',field('name','Budget name','text',b?.name||(cmd==='daily'?'Daily Expense':''),'maxlength="80"')+(b?'<div class="muted">'+safe(b.scope)+' budget</div>':select('scope','Visibility',scopeList,id==='shared'?'shared':'personal'))+field('limit_idr','Cycle limit (IDR)','number',b?.limit_idr??0,'min="0" step="1"')+select('rollover','At the end of this month',[['reset','Reset remaining balance'],['rollover','Carry positive balance forward']],b?.rollover?'rollover':'reset')+'<p class="muted">This rule continues in later months until changed.</p>','budget','Save budget',b?{id:b.id,scope:b.scope}:{});return}
     if(cmd==='snapshot'){
       if(!data.assets.some(x=>x.classification==='current')){open('asset','');return}
       dialog.innerHTML=top('Current asset snapshot',btn('close','Close','smallbtn'))+'<form class="fields">'+field('day','Snapshot date','date',today,'max="'+today+'"')+'<button class="action">Enter balances</button></form>';

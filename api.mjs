@@ -1,3 +1,4 @@
+import {pocketLedger} from './pockets.mjs';
 class InputError extends Error {}
 function check(condition,message){if(!condition) throw new InputError(message)}
 function string(v,max=160){check(typeof v==='string' && v.trim() && v.trim().length<=max,'Please check the text fields.');return v.trim()}
@@ -30,7 +31,7 @@ export async function api(req,env,user,email=''){
  const defaults=['Rent','Utilities','Misc','Groceries','Transport','Others','Self-care / Fashion'];
  await q("INSERT OR IGNORE INTO budgets(id,owner,name,scope) SELECT 'default-'||?||'-'||j.key,?,j.value,'personal' FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM budgets WHERE owner=? AND scope='personal' AND lower(trim(name))=lower(j.value))",user,user,JSON.stringify(defaults),user).run();
  const [budgets,previousBudgets,allExpenses,assets,suggestions,incomes]=await Promise.all([
- limitsFor(period.start), limitsFor(period.previous),
+ rows(pocketLedger+"SELECT * FROM selected ORDER BY name",period.start,asOf,user), limitsFor(period.previous),
  rows("SELECT e.id,e.budget_id,e.amount,e.category,e.note,e.day,e.owner=? AS mine FROM expenses e LEFT JOIN budgets b ON b.id=e.budget_id WHERE (b.owner=? OR b.scope='shared' OR (e.budget_id IS NULL AND e.owner=?)) AND day BETWEEN ? AND ? ORDER BY day DESC,e.rowid DESC",user,user,user,period.previous,period.end),
  rows("SELECT id,name,platform,kind,classification,currency,quantity,price,fx,day,dep_end,residual FROM assets WHERE owner=? AND day<=? ORDER BY day DESC,rowid DESC",user,asOf),
  isCurrent?rows("SELECT id,note,amount,day FROM suggestions WHERE owner=? AND status='pending' ORDER BY day DESC",user):[],
@@ -66,6 +67,18 @@ export async function api(req,env,user,email=''){
  // The single statement rechecks the income total when the write takes place.
  const result=await q("INSERT INTO limits_by_cycle(budget_id,start,amount) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount') FROM json_each(?) WHERE ("+incomeSQL+")=? ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",period.start,JSON.stringify(budgets.map(b=>({id:b.id,amount:values.get(b.id)}))),scope,period.start,user,income).run();
  check(result.meta.changes===budgets.length,'Income changed. Refresh and review the plan.');
+ }else if(action==='match-pocket'){
+ const pocket=await budget(x.budget_id);
+ check(period.start<=today,'Choose a month that has started.');
+ const actual=amount(x.amount), expected=x.expected;
+ check(Number.isSafeInteger(expected),'Refresh the pocket balance before matching.');
+ check(actual>=0,'Enter a nonnegative bank pocket balance.');
+ const date=day(x.day);
+ check(date===asOf,'Refresh the pocket balance before matching.');
+ await q(pocketLedger+"INSERT OR IGNORE INTO pocket_adjustments(id,budget_id,day,actual,delta,owner) SELECT ?,id,?,?,?-bank_balance,? FROM selected WHERE id=? AND bank_balance=?",
+   period.start,date,user,id,date,actual,actual,user,pocket.id,expected).run();
+ const saved=await q('SELECT actual FROM pocket_adjustments WHERE id=? AND owner=? AND budget_id=? AND day=?',id,user,pocket.id,date).first();
+ check(saved?.actual===actual,'The balance changed. Close this form, refresh and review the new balance.');
  }else if(action==='budget'){
  const scope=x.scope||'personal';check(['personal','shared'].includes(scope),'Choose a budget type.');
  const name=string(x.name),limit=amount(x.limit_idr);check(limit>=0,'Budget must be positive or zero.');
@@ -76,8 +89,14 @@ export async function api(req,env,user,email=''){
   const old=(await limitsFor(start)).find(b=>b.id===id);
   check(limit===(old?.limit_idr||0),'Use Allocate income to change funded limits together. Create new budgets with a zero limit first.');
  }
- await db.batch([q("INSERT INTO budgets VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE budgets.owner=? OR budgets.scope='shared'",id,user,name,scope,user),
- q("INSERT INTO limits_by_cycle SELECT id,?,? FROM budgets WHERE id=? AND "+visible+" ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",start,limit,id,user)]);
+ const changes=[q("INSERT INTO budgets VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE budgets.owner=? OR budgets.scope='shared'",id,user,name,scope,user),
+ q("INSERT INTO limits_by_cycle SELECT id,?,? FROM budgets WHERE id=? AND "+visible+" ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",start,limit,id,user)];
+ if(x.rollover!==undefined){
+  check(['reset','rollover'].includes(x.rollover),'Choose a month-end rule.');
+  const roll=Number(x.rollover==='rollover');
+  changes.push(q("INSERT INTO pocket_rules(budget_id,start,rollover) SELECT id,?,? FROM budgets WHERE id=? AND "+visible+" AND COALESCE((SELECT rollover FROM pocket_rules WHERE budget_id=budgets.id AND start<=? ORDER BY start DESC LIMIT 1),0)<>? ON CONFLICT(budget_id,start) DO UPDATE SET rollover=excluded.rollover",start,roll,id,user,start,roll));
+ }
+ await db.batch(changes);
  }else if(action==='expense'){
  if(x.budget_id!==null)await budget(x.budget_id);
  const n=amount(x.amount);check(n!==0,'Enter a nonzero amount.');

@@ -8,6 +8,7 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  sql.exec(readFileSync('drizzle/0001_income.sql','utf8'));
  sql.exec(readFileSync('drizzle/0002_asset_depreciation.sql','utf8'));
  sql.exec(readFileSync('drizzle/0003_expense_funding.sql','utf8'));
+ sql.exec(readFileSync('drizzle/0004_pocket_balances.sql','utf8'));
  const DB={prepare(statement){return {bind(...args){const stmt=sql.prepare(statement);return {all:()=>({results:stmt.all(...args)}),first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})}}}},batch(queries){sql.exec('BEGIN');try{const result=queries.map(q=>q.run());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}}};
  const get=async(user)=> (await api(new Request('https://test/api/state?cycle=2026-12-02'),{DB},user)).json();
  const post=(user,action,x)=>api(new Request('https://test/api/'+action,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(x)}),{DB},user);
@@ -74,4 +75,22 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  assert.equal((await get('b')).expenses.find(e=>e.id===unplanned.id).budget_id,'car');
  const futurePlan=await monthPost('a','allocate',{scope:'shared',copy:true,allocations:[{id:'car',amount:3200000}]},'2090-02-01');
  assert.equal(futurePlan.status,200);
+ const readPocket=async(user,date)=>{
+  const state=await (await api(new Request('https://test/api/state?cycle='+date),{DB},user)).json();
+  return state.budgets.find(b=>b.id==='trip');
+ };
+ const trip={request_id:'trip',name:'Travel',scope:'shared',limit_idr:500000,rollover:'rollover'};
+ assert.equal((await monthPost('a','budget',trip,'2025-02-01')).status,200);
+ await post('a','expense',{request_id:'fare',budget_id:'trip',amount:350000,note:'Fare',day:'2025-02-02'});
+ assert.equal((await readPocket('b','2025-02-01')).bank_balance,150000);
+ const match={request_id:'bank-check',budget_id:'trip',amount:140000,expected:150000,day:'2025-02-27'};
+ for(let retry=0;retry<2;retry++)assert.equal((await monthPost('b','match-pocket',match,'2025-02-01')).status,200);
+ assert.equal((await monthPost('a','match-pocket',{...match,request_id:'stale'},'2025-02-01')).status,400);
+ const march=await readPocket('a','2025-03-01');
+ assert.equal(march.rollover,1);assert.equal(march.opening,140000);assert.equal(march.bank_balance,640000);
+ assert.equal((await readPocket('a','2025-04-01')).opening,640000);
+ assert.equal((await monthPost('b','budget',{...trip,id:'trip',rollover:'reset'},'2025-03-01')).status,200);
+ assert.equal((await readPocket('a','2025-04-01')).opening,0);
+ assert.equal((await readPocket('b','2025-02-01')).adjustment,-10000);
+ assert.equal((await readPocket('b','2025-02-01')).rollover,1);
 });

@@ -27,12 +27,14 @@ export async function api(req,env,user,email=''){
  const personalId='daily-'+user;
  if(req.method==='GET' && action==='state'){
  await q("INSERT OR IGNORE INTO budgets VALUES(?,?,?,'personal')",personalId,user,'Daily Expense').run();
+ const defaults=['Rent','Utilities','Misc','Groceries','Transport','Others','Self-care / Fashion'];
+ await q("INSERT OR IGNORE INTO budgets(id,owner,name,scope) SELECT 'default-'||?||'-'||j.key,?,j.value,'personal' FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM budgets WHERE owner=? AND scope='personal' AND lower(trim(name))=lower(j.value))",user,user,JSON.stringify(defaults),user).run();
  const [budgets,previousBudgets,allExpenses,assets,suggestions,incomes]=await Promise.all([
  limitsFor(period.start), limitsFor(period.previous),
- rows("SELECT e.id,e.budget_id,e.amount,e.category,e.note,e.day,e.owner=? AS mine FROM expenses e JOIN budgets b ON b.id=e.budget_id WHERE (b.owner=? OR b.scope='shared') AND day BETWEEN ? AND ? ORDER BY day DESC,e.rowid DESC",user,user,period.previous,period.end),
+ rows("SELECT e.id,e.budget_id,e.amount,e.category,e.note,e.day,e.owner=? AS mine FROM expenses e LEFT JOIN budgets b ON b.id=e.budget_id WHERE (b.owner=? OR b.scope='shared' OR (e.budget_id IS NULL AND e.owner=?)) AND day BETWEEN ? AND ? ORDER BY day DESC,e.rowid DESC",user,user,user,period.previous,period.end),
  rows("SELECT id,name,platform,kind,classification,currency,quantity,price,fx,day,dep_end,residual FROM assets WHERE owner=? AND day<=? ORDER BY day DESC,rowid DESC",user,asOf),
  isCurrent?rows("SELECT id,note,amount,day FROM suggestions WHERE owner=? AND status='pending' ORDER BY day DESC",user):[],
- rows("SELECT id,name,amount,scope FROM income_entries WHERE start=? AND "+visible+" ORDER BY rowid",period.start,user)]);
+ rows("SELECT id,name,amount,scope,income_type FROM income_entries WHERE start=? AND "+visible+" ORDER BY rowid",period.start,user)]);
  return response({me:{name:email?.split('@')[0]||'Member'},budgets,expenses:allExpenses.filter(e=>e.day>=period.start),previousExpenses:allExpenses.filter(e=>e.day<period.start),assets,suggestions,previousBudgets,incomes,cycle:{...period,today,asOf,current,isCurrent}});
  }
  if(req.method!=='POST')return response({error:'Unknown route'},404);
@@ -44,7 +46,11 @@ export async function api(req,env,user,email=''){
  if(action==='income'){
  const scope=string(x.scope);check(['personal','shared'].includes(scope),'Choose personal or shared income.');
  const n=amount(x.amount);check(n>0,'Income must be positive.');
- await q("INSERT OR IGNORE INTO income_entries VALUES(?,?,?,?,?,?)",id,user,scope,period.start,string(x.name),n).run();
+ const type=x.income_type??null;
+ check(type===null||['Salary','Bonus / THR','Others'].includes(type),'Choose an income type.');
+ const notes=type?String(x.notes??'').trim():string(x.name);
+ check(notes.length<=500,'Keep notes under 501 characters.');
+ await q("INSERT OR IGNORE INTO income_entries(id,owner,scope,start,name,amount,income_type) VALUES(?,?,?,?,?,?,?)",id,user,scope,period.start,notes,n,type).run();
  }else if(action==='allocate'){
  const scope=string(x.scope);check(['personal','shared'].includes(scope),'Choose an allocation type.');
  if(x.copy)check(period.start>=current,'Copy is available for current and future months.');
@@ -73,8 +79,9 @@ export async function api(req,env,user,email=''){
  await db.batch([q("INSERT INTO budgets VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE budgets.owner=? OR budgets.scope='shared'",id,user,name,scope,user),
  q("INSERT INTO limits_by_cycle SELECT id,?,? FROM budgets WHERE id=? AND "+visible+" ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",start,limit,id,user)]);
  }else if(action==='expense'){
- await budget(x.budget_id);const n=amount(x.amount);check(n!==0,'Enter a nonzero amount.');
- const result=await q("INSERT INTO expenses VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET budget_id=excluded.budget_id,amount=excluded.amount,category=excluded.category,note=excluded.note,day=excluded.day WHERE expenses.owner=excluded.owner",id,user,x.budget_id,n,string(x.category),String(x.note||'').slice(0,500),day(x.day)).run();check(result.meta.changes,'Expense unavailable.');
+ if(x.budget_id!==null)await budget(x.budget_id);
+ const n=amount(x.amount);check(n!==0,'Enter a nonzero amount.');
+ const result=await q("INSERT INTO expenses VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET budget_id=excluded.budget_id,amount=excluded.amount,category=excluded.category,note=excluded.note,day=excluded.day WHERE expenses.owner=excluded.owner",id,user,x.budget_id,n,string(x.category||'Uncategorized'),String(x.note||'').slice(0,500),day(x.day)).run();check(result.meta.changes,'Expense unavailable.');
  }else if(action==='delete-expense'){await q('DELETE FROM expenses WHERE id=? AND owner=?',id,user).run()
  }else if(action==='asset'||action==='asset-snapshot'){
  const bulk=action==='asset-snapshot';
@@ -103,7 +110,8 @@ export async function api(req,env,user,email=''){
  await q('INSERT OR IGNORE INTO suggestions(id,owner,note,amount,day) VALUES(?,?,?,?,?)',id,user,note,n,quick?today:day(x.day)).run()
  }else if(action==='approve'){
  const reviewedAmount=x.amount==null?null:amount(x.amount);check(reviewedAmount!==0,'Enter the actual amount charged to the pocket.');
- await budget(x.budget_id);await db.batch([q("INSERT OR IGNORE INTO expenses SELECT 'draft-'||id,owner,?,COALESCE(?,amount),?,COALESCE(?,note),COALESCE(?,day) FROM suggestions WHERE id=? AND owner=? AND status='pending'",x.budget_id,reviewedAmount,string(x.category||'Other'),x.note==null?null:string(x.note,500),x.day==null?null:day(x.day),id,user),q("UPDATE suggestions SET status='approved' WHERE id=? AND owner=? AND status='pending'",id,user)]);
+ if(x.budget_id!==null)await budget(x.budget_id);
+ await db.batch([q("INSERT OR IGNORE INTO expenses SELECT 'draft-'||id,owner,?,COALESCE(?,amount),?,COALESCE(?,note),COALESCE(?,day) FROM suggestions WHERE id=? AND owner=? AND status='pending'",x.budget_id,reviewedAmount,string(x.category||'Other'),x.note==null?null:string(x.note,500),x.day==null?null:day(x.day),id,user),q("UPDATE suggestions SET status='approved' WHERE id=? AND owner=? AND status='pending'",id,user)]);
  }else if(action==='dismiss'){await q("UPDATE suggestions SET status='dismissed' WHERE id=? AND owner=? AND status='pending'",id,user).run()}
  else return response({error:'Unknown route'},404);
  return response({ok:true,id});

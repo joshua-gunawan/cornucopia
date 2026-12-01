@@ -79,3 +79,6 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 @media(prefers-reduced-transparency:reduce),(forced-colors:active){.sidebar{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}}
 @media(max-width:360px){.sidebar nav{grid-template-columns:1fr .92fr 1fr .8fr 1.23fr}}
 .holding-group{margin-top:var(--s6)}.month-values{width:100%;font-variant-numeric:tabular-nums;font-size:var(--type-label)}.month-values td{text-align:right}.month-values th{text-align:start}.fields fieldset{min-width:0;border:1px solid var(--border);border-radius:var(--control);display:grid;gap:var(--s2)}.fields legend{font-weight:600}
+
+.month-trigger svg{display:block;flex:none}
+.row .plain svg{width:14px;height:14px;vertical-align:middle;color:var(--muted)}

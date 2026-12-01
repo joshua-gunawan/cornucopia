@@ -7,10 +7,11 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  const sql=new DatabaseSync(':memory:');sql.exec(readFileSync('drizzle/0000_household.sql','utf8'));
  sql.exec(readFileSync('drizzle/0001_income.sql','utf8'));
  sql.exec(readFileSync('drizzle/0002_asset_depreciation.sql','utf8'));
+ sql.exec(readFileSync('drizzle/0003_expense_funding.sql','utf8'));
  const DB={prepare(statement){return {bind(...args){const stmt=sql.prepare(statement);return {all:()=>({results:stmt.all(...args)}),first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})}}}},batch(queries){sql.exec('BEGIN');try{const result=queries.map(q=>q.run());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}}};
  const get=async(user)=> (await api(new Request('https://test/api/state?cycle=2026-12-02'),{DB},user)).json();
  const post=(user,action,x)=>api(new Request('https://test/api/'+action,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(x)}),{DB},user);
- const first=await get('a');assert.equal(first.cycle.start,'2026-11-28');assert.equal(first.budgets.length,1);
+ const first=await get('a');assert.equal(first.cycle.start,'2026-11-28');assert.equal(first.budgets.length,8);
  assert.equal((await post('a','budget',{request_id:'car',name:'Car',scope:'shared',limit_idr:2000000,start:'2026-11-28'})).status,200);
  const purchase={budget_id:'car',amount:500000,category:'Transport',note:'Petrol',day:'2026-12-01',request_id:'p'};
  await post('b','expense',purchase);await post('b','expense',purchase);
@@ -65,4 +66,12 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  const posted=(await currentState('b')).expenses.find(e=>e.id==='draft-quick-petrol');
  assert.equal(posted.budget_id,'car');
  assert.equal(posted.amount,350000);
+ const unplanned={id:'unplanned',budget_id:null,amount:92000,note:'Fuel',day:'2026-12-01'};
+ assert.equal((await post('a','expense',unplanned)).status,200);
+ assert.equal((await get('a')).expenses.find(e=>e.id===unplanned.id).category,'Uncategorized');
+ assert.equal((await get('b')).expenses.some(e=>e.id===unplanned.id),false);
+ assert.equal((await post('a','expense',{...unplanned,budget_id:'car',category:'Transport'})).status,200);
+ assert.equal((await get('b')).expenses.find(e=>e.id===unplanned.id).budget_id,'car');
+ const futurePlan=await monthPost('a','allocate',{scope:'shared',copy:true,allocations:[{id:'car',amount:3200000}]},'2090-02-01');
+ assert.equal(futurePlan.status,200);
 });

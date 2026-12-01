@@ -20,7 +20,13 @@ const origin = new URL(configuredOrigin).origin;
 const secure=origin.startsWith('https://');
 if (!secure && !['localhost','127.0.0.1'].includes(new URL(origin).hostname)) throw Error('APP_ORIGIN must use HTTPS');
 const allow=new Set((process.env.ALLOWED_EMAILS||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean));
-if (!allow.size || !process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) throw Error('Configure Google credentials and ALLOWED_EMAILS');
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+const missing = [];
+if (!googleClientId) missing.push('GOOGLE_CLIENT_ID');
+if (!googleClientSecret) missing.push('GOOGLE_CLIENT_SECRET');
+if (!allow.size) missing.push('ALLOWED_EMAILS');
+if (missing.length) throw Error('Missing or empty environment variables: ' + missing.join(', '));
 const callback=origin+'/auth/callback';
 const cookie={httpOnly:true, secure, sameSite:'lax',path:'/'};
 const prefix=secure?'__Host-corn-':'corn-';
@@ -38,14 +44,14 @@ app.use(async(req,res,next)=>{
 app.get('/auth/login',(req,res)=>{
   const state=token();
   res.cookie(prefix+'state',state,{...cookie,maxAge:600000});
-  const query=new URLSearchParams({client_id:process.env.GOOGLE_CLIENT_ID,redirect_uri:callback,response_type:'code',scope:'openid email',state});
+  const query=new URLSearchParams({client_id:googleClientId,redirect_uri:callback,response_type:'code',scope:'openid email',state});
   res.redirect('https://accounts.google.com/o/oauth2/v2/auth?'+query);
 });
 app.get('/auth/callback',async(req,res)=>{
   const state=req.cookies[prefix+'state'];
   res.clearCookie(prefix+'state',cookie);
   if(!state || req.query.state!==state || typeof req.query.code!=='string') return res.status(400).send('Sign-in expired. Open the app again.');
-  const exchange=await fetch('https://oauth2.googleapis.com/token',{method:'POST',body:new URLSearchParams({code:req.query.code,grant_type:'authorization_code',redirect_uri:callback,client_id:process.env.GOOGLE_CLIENT_ID,client_secret:process.env.GOOGLE_CLIENT_SECRET})});
+  const exchange=await fetch('https://oauth2.googleapis.com/token',{method:'POST',body:new URLSearchParams({code:req.query.code,grant_type:'authorization_code',redirect_uri:callback,client_id:googleClientId,client_secret:googleClientSecret})});
   if(!exchange.ok) return res.sendStatus(401);
   const {access_token}=await exchange.json();
   const profile=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+access_token}});

@@ -9,7 +9,14 @@ import { importPage } from './imports.mjs';
 
 const app=express();
 export default app;
-const origin=new URL(process.env.APP_ORIGIN).origin;
+const deploymentHost = process.env.VERCEL_ENV === 'production'
+  ? process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
+  : process.env.VERCEL_URL;
+const configuredOrigin = process.env.APP_ORIGIN?.trim() || (deploymentHost && 'https://' + deploymentHost);
+if (!configuredOrigin || !URL.canParse(configuredOrigin)) {
+  throw Error('Set APP_ORIGIN to the full HTTPS address used to open Cornucopia.');
+}
+const origin = new URL(configuredOrigin).origin;
 const secure=origin.startsWith('https://');
 if (!secure && !['localhost','127.0.0.1'].includes(new URL(origin).hostname)) throw Error('APP_ORIGIN must use HTTPS');
 const allow=new Set((process.env.ALLOWED_EMAILS||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean));

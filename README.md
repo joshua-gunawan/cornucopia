@@ -15,3 +15,24 @@ This deployment starts with a separate database. The original Sites app and its 
 
 ## Checks
 Run npm test and npm run build. Quick Add and alert parsing use ordinary code, with no model endpoint or API key.
+
+## Import a reviewed month
+Run the importer on your computer from this checkout with Node 24 and `npm ci`. Set the destination database URL and token in the ignored .env file. Open the app once as the intended Google user and create any missing pockets first. Keep financial CSVs outside the repo.
+
+Save your reviewed worksheet as UTF-8 CSV. Example (fictional amounts):
+
+```csv
+source_row,action,scope,amount_idr,pocket,description,date,proposed_L1
+3,income,personal,5000000,,Monthly pay,2026-11-27,Salary
+11,allocation,personal,500000,Transport,Transport allocation,2026-11-27,Transport
+44,expense,personal,350000,Transport,Petrol,2026-11-28,Transport
+```
+
+Use skip for pending rows and anything already entered manually. Each approved row represents one action. For a bill with separate allocation and payment, use distinct stable row IDs such as 11-plan and 11-paid. Savings allocations can target a savings pocket. Asset valuations and bank reconciliations use the Assets and Budgets screens. Income types are Salary, Bonus / THR and Others. Use full rupiah. Dates on expenses are preserved; income and allocations use the cycle argument.
+
+```sh
+npm run import -- preview ../review.csv you@example.com dec-2026 2026-11-28
+npm run import -- apply ../review.csv you@example.com dec-2026 2026-11-28
+```
+
+Preview checks the target database and reports new totals without writing. Check personal/shared scope, pocket names, dates, totals, and manually entered transactions, then back up the database before apply. Approved rows commit together. Keep the same source ID and original row IDs on retries. Identical imported rows are skipped, changed imported rows raise an error, and existing funded pocket allocations are protected. Same-pocket allocations in one batch are summed. The importer cannot identify unrelated manual entries as duplicates.

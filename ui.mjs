@@ -4,7 +4,7 @@ function client(installNumbers){
   const icon=(key)=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[key]+'"/></svg>';
   const tabs={home:'Overview',budgets:'Budgets',expenses:'Expenses',assets:'Assets',inbox:'Suggestions'};
   const root=document.querySelector('#app'), dialog=document.querySelector('dialog');
-  let data, loadError='', tab=location.hash.slice(1) in tabs?location.hash.slice(1):'home',scope='All',category='',loaded=0;
+  let data, loadError='', signInRequired=false, tab=location.hash.slice(1) in tabs?location.hash.slice(1):'home',scope='All',category='',loaded=0;
   let selected=new URLSearchParams(location.search).get('cycle')||'';
   if(!/^\d{4}-\d{2}-01$/.test(selected))selected='';
   const query=()=>selected?'?cycle='+selected:'';
@@ -169,11 +169,35 @@ function client(installNumbers){
     dialog.showModal();
   }
   function switchMonth(next){
-   selected=next;category='';data=null;loadError='';
+   selected=next;category='';data=null;loadError='';signInRequired=false;
    history.replaceState(null,'',location.pathname+query()+location.hash);draw();refresh();
   }
-  function draw(){const brand='<span class="mark" aria-hidden="true"></span>Cornucopia';const nav=Object.entries(tabs).map(([k,v])=>btn(k,icon(k)+'<span>'+v+'</span>','navitem '+(tab===k?'active':''))).join('');const capture=['expense','Add expense'];const primary={home:capture,budgets:['budget','New budget'],expenses:capture,assets:['snapshot','Record snapshot'],inbox:capture}[tab];const description=data?(tab==='assets'?'Private portfolio':tab==='inbox'?'Private transaction drafts':pretty(data.cycle.start)+' – '+pretty(data.cycle.end)+' '+data.cycle.end.slice(0,4)):'';root.innerHTML='<main><aside class="sidebar"><div class="brand">'+brand+'</div><nav aria-label="Main navigation">'+nav+'</nav><footer>'+icon('user')+'<span class="signedin">'+safe(data?.me?.name||'Personal workspace')+'</span><form method="post" action="/auth/logout"><button class="smallbtn">Sign out</button></form></footer></aside><div class="content"><header class="dashboard-header"><div class="mobilebrand brand">'+brand+'</div>'+monthBar()+'<div class="page-title"><h1>'+tabs[tab]+'</h1><p class="eyebrow">'+safe(description)+'</p></div>'+(data&&(tab!=='inbox'||data.cycle.isCurrent)&&!(data.cycle.start>data.cycle.today&&['home','assets','expenses'].includes(tab))?btn(primary[0],icon('plus')+' '+primary[1],'action'):'')+'</header>'+(loadError?'<div class="msg" role="alert">'+safe(loadError)+' '+btn('retry','Retry','smallbtn')+'</div>':'')+(data?({home,budgets,expenses,assets,inbox})[tab]():(loadError?'':'<p role="status">Loading your workspace…</p>'))+'</div></main>';if(tab==='expenses'&&data){const toolbar=root.querySelector('.filters');toolbar.insertAdjacentHTML('beforeend',btn('export-expenses','Export CSV','pill'));const prior=data.previousExpenses||[];if(prior.length){const shown=prior.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase());const dateIndex=(day,start)=>Math.floor((Date.parse(day)-Date.parse(start))/86400000);const prevStart=new Date(data.cycle.start+'T12:00:00Z');prevStart.setUTCMonth(prevStart.getUTCMonth()-1);const elapsed=dateIndex(data.cycle.today,data.cycle.start);const amounts=new Map();for(const x of shown.filter(x=>dateIndex(x.day,prevStart.toISOString().slice(0,10))<=elapsed))amounts.set(x.category,(amounts.get(x.category)||0)-Number(x.amount));for(const x of data.expenses.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase()))amounts.set(x.category,(amounts.get(x.category)||0)+Number(x.amount));const growth=[...amounts].sort((a,b)=>b[1]-a[1])[0];if(growth&&growth[1]>0)toolbar.insertAdjacentHTML('afterend','<p class="bartext" style="margin:0 0 16px">'+safe(growth[0])+' spending increased the most, up '+fmt(growth[1])+' versus the same point last cycle.</p>')}}}
-  async function refresh(){const seq=++loaded;try{const res=await fetch('/api/state'+query(),{cache:'no-store'});if(!res.ok)throw Error(res.status===401?'Please sign in to access your household.':'Could not load your workspace ('+res.status+').');const next=await res.json();if(seq!==loaded)return;data=next;loadError='';draw()}catch(e){if(seq===loaded){loadError=e.message;draw()}}}
+  function draw(){const brand='<span class="mark" aria-hidden="true"></span>Cornucopia';const nav=Object.entries(tabs).map(([k,v])=>btn(k,icon(k)+'<span>'+v+'</span>','navitem '+(tab===k?'active':''))).join('');const capture=['expense','Add expense'];const primary={home:capture,budgets:['budget','New budget'],expenses:capture,assets:['snapshot','Record snapshot'],inbox:capture}[tab];const description=data?(tab==='assets'?'Private portfolio':tab==='inbox'?'Private transaction drafts':pretty(data.cycle.start)+' – '+pretty(data.cycle.end)+' '+data.cycle.end.slice(0,4)):'';root.innerHTML='<main><aside class="sidebar"><div class="brand">'+brand+'</div><nav aria-label="Main navigation">'+nav+'</nav><footer>'+icon('user')+'<span class="signedin">'+safe(data?.me?.name||'Personal workspace')+'</span><form method="post" action="/auth/logout"><button class="smallbtn">Sign out</button></form></footer></aside><div class="content"><header class="dashboard-header"><div class="mobilebrand brand">'+brand+'</div>'+monthBar()+'<div class="page-title"><h1>'+tabs[tab]+'</h1><p class="eyebrow">'+safe(description)+'</p></div>'+(data&&(tab!=='inbox'||data.cycle.isCurrent)&&!(data.cycle.start>data.cycle.today&&['home','assets','expenses'].includes(tab))?btn(primary[0],icon('plus')+' '+primary[1],'action'):'')+'</header>'+(loadError?'<div class="msg" role="alert">'+safe(loadError)+' '+(signInRequired?'<a class="smallbtn" href="/auth/login">Sign in</a>':btn('retry','Retry','smallbtn'))+'</div>':'')+(data?({home,budgets,expenses,assets,inbox})[tab]():(loadError?'':'<p role="status">Loading your workspace…</p>'))+'</div></main>';if(tab==='expenses'&&data){const toolbar=root.querySelector('.filters');toolbar.insertAdjacentHTML('beforeend',btn('export-expenses','Export CSV','pill'));const prior=data.previousExpenses||[];if(prior.length){const shown=prior.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase());const dateIndex=(day,start)=>Math.floor((Date.parse(day)-Date.parse(start))/86400000);const prevStart=new Date(data.cycle.start+'T12:00:00Z');prevStart.setUTCMonth(prevStart.getUTCMonth()-1);const elapsed=dateIndex(data.cycle.today,data.cycle.start);const amounts=new Map();for(const x of shown.filter(x=>dateIndex(x.day,prevStart.toISOString().slice(0,10))<=elapsed))amounts.set(x.category,(amounts.get(x.category)||0)-Number(x.amount));for(const x of data.expenses.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase()))amounts.set(x.category,(amounts.get(x.category)||0)+Number(x.amount));const growth=[...amounts].sort((a,b)=>b[1]-a[1])[0];if(growth&&growth[1]>0)toolbar.insertAdjacentHTML('afterend','<p class="bartext" style="margin:0 0 16px">'+safe(growth[0])+' spending increased the most, up '+fmt(growth[1])+' versus the same point last cycle.</p>')}}}
+  async function refresh(){
+    const seq=++loaded;
+    try{
+      const res=await fetch('/api/state'+query(),{cache:'no-store'});
+      if(seq!==loaded)return;
+      if(res.status===401){
+        signInRequired=true;
+        data=null;
+        loadError='Please sign in to access your household.';
+        draw();
+        return;
+      }
+      if(!res.ok)throw Error('Could not load your workspace ('+res.status+').');
+      const next=await res.json();
+      if(seq!==loaded)return;
+      data=next;
+      signInRequired=false;
+      loadError='';
+      draw();
+    }catch(e){
+      if(seq!==loaded||signInRequired)return;
+      loadError=e.message;
+      draw();
+    }
+  }
   const field=(name,label,type='text',val='',attrs='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+safe(val)+'" '+attrs+' required></label>';
   const select=(name,label,options,val)=>'<label>'+label+'<select name="'+name+'" required>'+options.map(([k,v])=>'<option value="'+safe(k)+'" '+(String(k)===String(val)?'selected':'')+'>'+safe(v)+'</option>').join('')+'</select></label>';
   function modal(title,fields,action,submit,extra={}){dialog.innerHTML=top(safe(title),btn('close',icon('close')+'<span class="sr">Close</span>','iconbtn'))+'<form class="fields">'+fields+'<div role="alert" class="msg"></div><button class="action" type="submit">'+safe(submit)+'</button></form>';installNumbers(dialog);dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();const form=e.target,button=form.querySelector('[type=submit]');button.disabled=true;let body=Object.fromEntries(new FormData(form));for(const k of ['limit_idr','amount','price','quantity','fx','residual'])if(k in body)body[k]=numeric(body[k]);if(action==='allocate'){

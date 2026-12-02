@@ -9,17 +9,26 @@ if ((process.env.VERCEL || process.env.VERCEL_ENV) && !/^(libsql|https):\/\//.te
 export const client = createClient({url:databaseUrl || 'file:cornucopia.db', authToken});
 
 export async function migrate() {
-  const tx = await client.transaction('write');
+  let stage='opening migration transaction';
+  const tx = await client.transaction('write').catch(error=>{
+    console.error('Database initialization failed',stage,error.code||error.name);
+    throw error;
+  });
   try {
     await tx.execute('CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY)');
     for (const name of ['0000_household','0001_income','0002_asset_depreciation','0003_expense_funding','0004_pocket_balances','0005_merge_misc','0006_shared_defaults']) {
+      stage=name;
       if ((await tx.execute({sql:'SELECT name FROM migrations WHERE name=?', args:[name]})).rows.length) continue;
       const source = await readFile(new URL('./drizzle/'+name+'.sql',import.meta.url),'utf8');
-      for (const sql of source.split('--> statement-breakpoint')) await tx.execute(sql.trim());
-      await tx.execute({sql:'INSERT INTO migrations VALUES (?)',args:[name]});
+      await tx.batch([...source.split('--> statement-breakpoint').map(sql=>sql.trim()),
+        {sql:'INSERT INTO migrations VALUES (?)',args:[name]}]);
     }
+    stage='sessions and commit';
     await tx.execute('CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, subject TEXT NOT NULL, email TEXT NOT NULL, expires INTEGER NOT NULL)');
     await tx.commit();
+  } catch(error){
+    console.error('Database initialization failed',stage,error.code||error.name);
+    throw error;
   } finally { tx.close(); }
 }
 export const DB = {

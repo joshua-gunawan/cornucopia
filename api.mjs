@@ -29,7 +29,7 @@ export async function api(req,env,user,email=''){
  if(req.method==='GET' && action==='state'){
  await q("INSERT OR IGNORE INTO budgets VALUES(?,?,?,'personal')",personalId,user,'Daily Expense').run();
  // Keep existing default IDs stable when the display order changes.
- const defaults={0:'Rent',1:'Utilities',3:'Groceries',4:'Transport',5:'Others',6:'Self-care / Fashion',7:'Car Expense',8:'Laundry',9:'Hangout',10:'Wants',11:'Gifts'};
+ const defaults={4:'Transport',5:'Others',9:'Hangout',10:'Wants'};
  await q("INSERT OR IGNORE INTO budgets(id,owner,name,scope) SELECT 'default-'||?||'-'||j.key,?,j.value,'personal' FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM budgets WHERE owner=? AND scope='personal' AND lower(trim(name))=lower(j.value))",user,user,JSON.stringify(defaults),user).run();
  const [budgets,previousBudgets,allExpenses,assets,suggestions,incomes]=await Promise.all([
  rows(pocketLedger+"SELECT * FROM selected ORDER BY name",period.start,asOf,user), limitsFor(period.previous),
@@ -37,7 +37,7 @@ export async function api(req,env,user,email=''){
  rows("SELECT id,name,platform,kind,classification,currency,quantity,price,fx,day,dep_end,residual FROM assets WHERE owner=? AND day<=? ORDER BY day DESC,rowid DESC",user,asOf),
  isCurrent?rows("SELECT id,note,amount,day FROM suggestions WHERE owner=? AND status='pending' ORDER BY day DESC",user):[],
  rows("SELECT id,name,amount,scope,income_type FROM income_entries WHERE start=? AND "+visible+" ORDER BY rowid",period.start,user)]);
- const order=['Wants','Hangout','Groceries','Gifts','Car Expense','Self-care / Fashion','Rent','Transport','Utilities','Others','Laundry','Daily Expense'].map(name=>name.toLowerCase());
+ const order=['Daily Expense','Wants','Hangout','Groceries','Gifts','Car Expense','Self-care / Fashion','Rent','Transport','Utilities','Others','Laundry'].map(name=>name.toLowerCase());
  const rank=name=>{const position=order.indexOf(name.toLowerCase());return position<0?order.length:position};
  budgets.sort((a,b)=>rank(a.name)-rank(b.name)||a.name.localeCompare(b.name));
  return response({me:{name:email?.split('@')[0]||'Member'},budgets,expenses:allExpenses.filter(e=>e.day>=period.start),previousExpenses:allExpenses.filter(e=>e.day<period.start),assets,suggestions,previousBudgets,incomes,cycle:{...period,today,asOf,current,isCurrent}});

@@ -94,3 +94,8 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .pocket-row summary b{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 .pocket-row[open]{padding-bottom:8px}
 .pocket-row summary:focus-visible{outline:2px solid var(--action)}
+
+.expense-row{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.expense-row .plain{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.expense-row>strong{white-space:nowrap}
+.fields label[hidden]{display:none}

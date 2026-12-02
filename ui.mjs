@@ -42,7 +42,7 @@ function client(installNumbers){
     return '<div class="spread bartext"><span>Pocket</span><span>Remaining</span></div>'+pockets.map(b=>budgetRow(b,editable)).join('');
   }
 
-  function expenseRow(x){return '<div class="row"><div><strong>'+(x.mine?btn('edit-expense',safe(x.note||x.category)+' '+icon('edit'),'plain',x.id):safe(x.note||x.category))+'</strong><small>'+pretty(x.day)+' · '+safe(getBudget(x.budget_id)?.name||'Budget')+' · '+safe(x.category)+'</small></div><strong>'+fmt(x.amount)+'</strong></div>'}
+  function expenseRow(x){return '<div class="row expense-row"><div><strong>'+(x.mine?btn('edit-expense',safe(x.note||x.category)+' '+icon('edit'),'plain',x.id):safe(x.note||x.category))+'</strong><small>'+pretty(x.day)+' · '+safe(getBudget(x.budget_id)?.name||'Budget')+' · '+safe(x.category)+'</small></div><strong>'+fmt(x.amount)+'</strong></div>'}
   function home(){const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||data.budgets.find(b=>b.name.toLowerCase()==='daily expense');const closed=data.cycle.end<data.cycle.today;const days=Math.max(1,Math.round((Date.parse(data.cycle.end)-Date.parse(data.cycle.start>data.cycle.today?data.cycle.start:data.cycle.asOf))/86400000)+1);return '<section class="hero"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+'</h2><div class="big">'+(daily?fmt(closed?balance(daily):Math.max(0,Math.floor(balance(daily)/days))):'—')+'</div><p class="detail">'+(daily?fmt(balance(daily))+(closed?' at cycle end':' left in Daily Expense · '+days+' days left'):'Set Daily Expense in Budgets to see your allowance.')+'</p><div class="herofoot">'+(data.cycle.isCurrent?btn('inbox','Review suggestions ('+data.suggestions.length+')','quiet'):btn('inbox','Review suggestions','quiet'))+'</div></section><div class="stats">'+['personal','shared'].map((s,i)=>metric((i?'Shared':'Personal')+' remaining',fmt(sum(data.budgets.filter(b=>b.scope===s),balance)),i?'shared':'user',!!i)).join('')+'</div><div class="grid">'+card(top('Budget usage',btn('budgets','View all','smallbtn'))+(data.budgets.length?pocketList(data.budgets.slice(0,4),false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets'))))+card(top('Recent expenses',btn('expenses','View all','smallbtn'))+(data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4).map(expenseRow).join('')||empty('Expenses you record this month will appear here.')))+'</div>'}
   function incomePanel(scope){
     const entries=data.incomes.filter(e=>e.scope===scope);
@@ -320,16 +320,29 @@ function client(installNumbers){
     const pocket=editing?entry.budget_id:daily?.id||data.budgets[0]?.id;
     const options=data.budgets.map(b=>'<option value="'+safe(b.id)+'" '+(b.id===pocket?'selected':'')+'>'+safe(b.name)+' · '+safe(b.scope)+'</option>').join('');
     const funding='<label>Spend from pocket<select name="budget_id"><optgroup label="Budgeted">'+options+'</optgroup><option value="" '+(pocket===null?'selected':'')+'>Unbudgeted</option></select></label>';
-    const choices=['Food','Transport','Rent','Utilities','Wants','Fashion','Gifts / Charity','Others',...data.expenses.map(e=>e.category)];
+    const choices=[...new Set(['Food','Transport','Rent','Utilities','Wants','Fashion','Gifts / Charity','Others',
+      ...data.expenses.map(e=>e.category),entry?.category].filter(c=>c&&c!=='Uncategorized'))];
     const details='<details class="assetitem" '+(editing||reviewing?'open':'')+'><summary>Date and category</summary>'+
       field('day','Transaction date','date',entry?.day||today,'max="'+today+'"')+
-      '<label>Category (optional)<input name="category" list="categories" maxlength="80" value="'+safe(entry?.category||'')+'"></label><datalist id="categories">'+
-      [...new Set(choices)].map(c=>'<option value="'+safe(c)+'"></option>').join('')+'</datalist></details>';
+      '<label>Category (optional)<select name="category"><option value="">Uncategorized</option>'+
+      choices.map(c=>'<option value="'+safe(c)+'" '+(c===entry?.category?'selected':'')+'>'+safe(c)+'</option>').join('')+
+      '<option value="">Add a custom category…</option></select></label>'+
+      '<label hidden>Custom category<input name="custom_category" maxlength="80" disabled></label></details>';
     modal(editing?'Edit expense':reviewing?'Review expense':'Add expense',
       field('amount','Amount (IDR, negative for refunds)','number',entry?.amount,'step="1" autofocus')+
       field('note','Expense name','text',entry?.note,'maxlength="500"')+funding+details+
       (editing?btn('delete-expense','Remove expense','smallbtn',id):''),reviewing?'approve':'expense','Save expense',
-      form=>({...(entry?{id}:{}),budget_id:form.elements.budget_id.value||null,category:form.elements.category.value.trim()||'Uncategorized'}));
+      form=>({...(entry?{id}:{}),budget_id:form.elements.budget_id.value||null,category:form.elements.custom_category.value.trim()||form.elements.category.value||'Uncategorized'}));
+    const categoryPicker=dialog.querySelector('select[name="category"]');
+    const customCategory=dialog.querySelector('input[name="custom_category"]');
+    categoryPicker.onchange=()=>{
+      const adding=categoryPicker.selectedIndex===categoryPicker.options.length-1;
+      customCategory.closest('label').hidden=!adding;
+      customCategory.disabled=!adding;
+      customCategory.required=adding;
+      if(adding)customCategory.focus();
+      else customCategory.value='';
+    };
 
   }
   function csv(kind){const rows=kind==='assets'?data.assets:data.expenses.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase()).filter(x=>!category||x.category===category).map(x=>({...x,budget:getBudget(x.budget_id)?.name,scope:getBudget(x.budget_id)?.scope}));const keys=kind==='assets'?['day','name','platform','kind','classification','currency','quantity','price','fx','dep_end','residual']:['day','note','category','budget','scope','amount'];const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const blob=new Blob(['\ufeff'+[keys,...rows.map(r=>keys.map(k=>r[k]))].map(a=>a.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cornucopia-'+kind+'-'+data.cycle.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}

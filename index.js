@@ -3,6 +3,7 @@ import cookies from 'cookie-parser';
 import { randomBytes, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DB, client, databaseLogContext, migrate } from './database.js';
+import { importCsv, ImportError } from './csv-import.mjs';
 import { api } from './api.mjs';
 import { shell } from './ui.mjs';
 import { importPage } from './imports.mjs';
@@ -80,6 +81,24 @@ app.use(async(req,res,next)=>{
 app.post('/auth/logout',async(req,res)=>{
   await client.execute({sql:'DELETE FROM sessions WHERE hash=?',args:[hash(req.cookies[prefix+'session'])]});
   res.clearCookie(prefix+'session',cookie).redirect('/');
+});
+app.post('/api/csv-import',async(req,res)=>{
+  let input;
+  try { input=JSON.parse(req.body); } catch {}
+  if(!input || typeof input.csv!=='string' || !['preview','apply'].includes(input.mode) ||
+    (input.mode==='apply' && (typeof input.fingerprint!=='string' || !/^[a-f0-9]{64}$/.test(input.fingerprint)))) {
+    return res.status(400).json({error:'Choose a reviewed CSV and preview it before importing.'});
+  }
+  try {
+    const result=await importCsv(client,{
+      csv:input.csv,start:input.start,apply:input.mode==='apply',expected:input.fingerprint,
+      resolveOwner:()=>res.locals.session.subject,
+    });
+    res.json(result);
+  } catch(error) {
+    if(error instanceof ImportError)return res.status(400).json({error:error.message});
+    throw error;
+  }
 });
 app.use('/api',async(req,res)=>{
   const {email,subject}=res.locals.session;

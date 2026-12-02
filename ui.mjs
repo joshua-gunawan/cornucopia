@@ -56,7 +56,7 @@ function client(installNumbers){
      '<div class="sectionbuttons">'+btn('income','Add income','btn',scope)+btn('allocate','Allocate income','btn',scope)+(data.cycle.start<data.cycle.current?'':copy?btn('copy','Copy previous month','btn',scope):'<button class="btn" disabled>Copy previous month</button><small>No allocations in the previous month.</small>')+'</div></div>';
   }
   function budgets(){
-    return '<div class="grid pocket-grid">'+['personal','shared'].map(scope=>{
+    return '<div class="sectionbuttons">'+btn('import-csv','Import CSV','smallbtn')+'</div><div class="grid pocket-grid">'+['personal','shared'].map(scope=>{
       const pockets=data.budgets.filter(b=>b.scope===scope);
       const title=scope==='personal'?'Personal pockets':'Shared pockets';
       return card(top(title,btn('budget','Add '+scope+' pocket','smallbtn',scope))+incomePanel(scope)+
@@ -180,9 +180,65 @@ function client(installNumbers){
      body.allocations=[...form.querySelectorAll('[data-budget]')].map(input=>({id:input.dataset.budget,amount:numeric(input.value)}));
     }
     Object.assign(body,typeof extra==='function'?extra(form):extra);form.dataset.requestId||=crypto.randomUUID();body.request_id=form.dataset.requestId;try{const r=await fetch('/api/'+action+query(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok){let msg='Save failed ('+r.status+').';try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}dialog.close();await refresh()}catch(err){form.querySelector('.msg').textContent=err.message;button.disabled=false}};if(!dialog.open)dialog.showModal()}
+  function openCsvImport(){
+    const {start,end}=data.cycle;
+    dialog.innerHTML=top('Import CSV',btn('close','Close','smallbtn'))+
+      '<form class="fields"><p>Budget cycle '+pretty(start)+' – '+pretty(end)+' '+end.slice(0,4)+'</p>'+
+      '<label>Reviewed CSV<input type="file" accept=".csv,text/csv" required></label>'+
+      '<div class="msg" role="alert"></div><button class="btn" type="submit">Preview import</button></form>'+
+      '<section aria-live="polite"></section>';
+    const form=dialog.querySelector('form'), file=form.querySelector('input');
+    const preview=form.querySelector('button'), message=form.querySelector('.msg');
+    const summary=dialog.querySelector('section');
+    async function send(mode,csv,fingerprint){
+      const res=await fetch('/api/csv-import',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({mode,csv,start,fingerprint})});
+      const result=await res.json().catch(()=>null);
+      if(!res.ok||!result)throw Error(result?.error||'Import request failed ('+res.status+').');
+      return result;
+    }
+    file.onchange=()=>{summary.replaceChildren();message.textContent=''};
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      summary.replaceChildren();
+      message.textContent='';
+      preview.disabled=file.disabled=true;
+      try{
+        const chosen=file.files[0];
+        if(chosen.size>500000)throw Error('Choose a CSV under 500 KB.');
+        const csv=await chosen.text();
+        const result=await send('preview',csv);
+        summary.innerHTML='<p>'+result.entries.length+' new · '+result.duplicates+' already imported · '+result.skipped+' skipped</p>'+
+          '<p>Income '+fmt(result.totals.income)+' · Allocations '+fmt(result.totals.allocation)+' · Expenses '+fmt(result.totals.expense)+'</p>';
+        const outside=result.entries.filter(row=>row.action==='expense'&&(row.date<start||row.date>end)).length;
+        if(outside)summary.insertAdjacentHTML('beforeend','<p>'+outside+' expenses fall outside this cycle and will appear under their transaction dates.</p>');
+        if(!result.entries.length)return;
+        summary.insertAdjacentHTML('beforeend','<details><summary>Review rows</summary>'+result.entries.map(row=>
+          '<div class="row"><div><strong>'+safe(row.description)+'</strong><small>'+
+          safe([row.action,row.scope,row.pocket,row.action==='expense'?pretty(row.date):''].filter(Boolean).join(' · '))+'</small></div><strong>'+fmt(row.amount)+'</strong></div>'
+        ).join('')+'</details><div class="sectionbuttons"><button type="button" class="action">Confirm import</button></div>');
+        const confirm=summary.querySelector('button');
+        confirm.onclick=async()=>{
+          confirm.disabled=preview.disabled=file.disabled=true;
+          message.textContent='';
+          try{
+            const applied=await send('apply',csv,result.fingerprint);
+            summary.textContent=applied.entries.length+' rows imported.';
+            await refresh();
+          }catch(error){
+            message.textContent=error.message;
+          }finally{preview.disabled=file.disabled=false}
+        };
+      }catch(error){
+        message.textContent=error.message;
+      }finally{preview.disabled=file.disabled=false}
+    };
+    dialog.showModal();
+  }
   const scopeList=[['personal','Personal'],['shared','Shared']];
   const classes=assetGroups.flatMap(g=>g[1]);
   function open(cmd,id){
+    if(cmd==='import-csv'){openCsvImport();return}
     const today=data.cycle.asOf;
     if(data.cycle.start>data.cycle.today&&['expense','asset','snapshot','valuation'].includes(cmd)){modal('Future cycle','<p>Record actual transactions and valuations once this cycle begins.</p>','', 'Close');dialog.querySelector('form').onsubmit=e=>{e.preventDefault();dialog.close()};return}
     if(cmd==='income'){

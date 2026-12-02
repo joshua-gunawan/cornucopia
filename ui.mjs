@@ -30,6 +30,9 @@ function client(installNumbers){
     if(b.opening)parts.push(fmt(b.opening)+' carried in');
     if(b.adjustment)parts.push(fmt(b.adjustment)+' bank adjustment');
     parts.push(fmt(cost)+' spent');
+    if(editable)return '<details class="pocket-row"><summary><span>'+safe(b.name)+'</span><b>'+fmt(balance(b))+'</b></summary>'+
+      '<p class="bartext">'+parts.join(' · ')+' · '+(b.rollover?'Rolls over':'Resets each month')+'</p><div class="sectionbuttons">'+
+      btn('budget','Edit pocket','smallbtn',b.id)+match+'</div></details>';
     return '<div class="budgetline '+(balance(b)<0?'warn':'')+'"><div class="spread"><strong>'+safe(b.name)+'</strong>'+controls+'</div>'+
       '<p><b>'+fmt(balance(b))+' remaining</b></p><div class="bar"><i style="width:'+Math.min(100,Math.max(0,100*cost/Math.max(1,available(b))))+'%"></i></div>'+
       '<p class="bartext">'+parts.join(' · ')+'</p><p class="bartext">'+safe(b.scope)+' · '+(b.rollover?'Rolls over':'Resets each month')+'</p>'+match+'</div>';
@@ -48,7 +51,14 @@ function client(installNumbers){
      entries.map(e=>'<div class="spread muted"><span>'+safe([e.income_type,e.name].filter(Boolean).join(' · '))+'</span><span>'+fmt(e.amount)+'</span></div>').join('')+
      '<div class="sectionbuttons">'+btn('income','Add income','btn',scope)+btn('allocate','Allocate income','btn',scope)+(data.cycle.start<data.cycle.current?'':copy?btn('copy','Copy previous month','btn',scope):'<button class="btn" disabled>Copy previous month</button><small>No allocations in the previous month.</small>')+'</div></div>';
   }
-  function budgets(){return '<div class="grid">'+['personal','shared'].map(s=>card(top(s==='personal'?'Personal budgets':'Shared budgets')+incomePanel(s)+(data.budgets.filter(b=>b.scope===s).map(b=>budgetRow(b,true)).join('')||empty('No '+s+' budgets for this cycle.',btn('budget','Create budget','btn',s))))).join('')+'</div>'}
+  function budgets(){
+    return '<div class="grid pocket-grid">'+['personal','shared'].map(scope=>{
+      const pockets=data.budgets.filter(b=>b.scope===scope);
+      const title=scope==='personal'?'Personal pockets':'Shared pockets';
+      return card(top(title,btn('budget','Add '+scope+' pocket','smallbtn',scope))+incomePanel(scope)+
+        (pockets.length?'<div class="spread bartext"><span>Pocket</span><span>Remaining</span></div>'+pockets.map(b=>budgetRow(b,true)).join(''):empty('No '+scope+' pockets yet.')));
+    }).join('')+'</div>';
+  }
   function expenses(){const rows=data.expenses.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase());const cats=new Map();for(const x of rows)cats.set(x.category,(cats.get(x.category)||0)+Number(x.amount));const order=[...cats].sort((a,b)=>b[1]-a[1]);const max=Math.max(1,...cats.values());const filtered=rows.filter(x=>!category||x.category===category).sort((a,b)=>b.day.localeCompare(a.day));return '<div class="filters">'+['All','Personal','Shared'].map(s=>btn('scope',s,'pill '+(scope===s?'selected':''),s)).join('')+'</div><div class="stats">'+metric('Confirmed spending',fmt(sum(rows,x=>x.amount)),'expenses')+metric('Transactions',String(rows.length),'budgets',true)+'</div><div class="grid">'+card(top('Spending by category')+(order.map(([name,v])=>'<div class="budgetline"><div class="spread">'+btn('category',safe(name),'plain',name)+'<strong>'+fmt(v)+'</strong></div><div class="bar"><i style="width:'+Math.max(0,100*v/max)+'%"></i></div></div>').join('')||empty('Category totals appear after your first entry.')))+card(top(category?safe(category):'Transactions',category?btn('category','Clear filter','smallbtn'):'')+(filtered.map(expenseRow).join('')||empty('No transactions in this view.')))+'</div>'}
   const value=x=>Number(x.quantity)*Number(x.price)*Number(x.fx);
   const key=x=>JSON.stringify([x.name,x.platform]);
@@ -202,7 +212,27 @@ function client(installNumbers){
       function preview(){form.querySelector('output').textContent='Adjustment '+fmt(numeric(form.elements.amount.value)-b.bank_balance)}
       form.addEventListener('input',preview);preview();return;
     }
-    if(['budget','daily'].includes(cmd)){const b=data.budgets.find(x=>String(x.id)===String(id));modal(b?'Edit budget':'Create budget',field('name','Budget name','text',b?.name||(cmd==='daily'?'Daily Expense':''),'maxlength="80"')+(b?'<div class="muted">'+safe(b.scope)+' budget</div>':select('scope','Visibility',scopeList,id==='shared'?'shared':'personal'))+field('limit_idr','Cycle limit (IDR)','number',b?.limit_idr??0,'min="0" step="1"')+select('rollover','At the end of this month',[['reset','Reset remaining balance'],['rollover','Carry positive balance forward']],b?.rollover?'rollover':'reset')+'<p class="muted">This rule continues in later months until changed.</p>','budget','Save budget',b?{id:b.id,scope:b.scope}:{});return}
+    if(cmd==='budget'||cmd==='daily'){
+      const pocket=data.budgets.find(b=>b.id===id);
+      const initialScope=pocket?.scope||(id==='shared'?'shared':'personal');
+      modal(pocket?'Edit pocket':'Create pocket',
+        field('name','Pocket name','text',pocket?.name||(cmd==='daily'?'Daily Expense':''),'maxlength="80"')+
+        (pocket?'<p class="muted">'+safe(initialScope)+' pocket</p>':select('scope','Visibility',scopeList,initialScope))+
+        field('limit_idr','Cycle allocation (IDR)','number',pocket?.limit_idr??0,'min="0" step="1"')+
+        '<p class="muted" data-funded hidden>Use Allocate income to fund this pocket.</p>'+
+        select('rollover','At month end',[['reset','Reset remaining balance'],['rollover','Carry positive balance forward']],pocket?.rollover?'rollover':'reset'),
+        'budget','Save pocket',pocket?{id:pocket.id,scope:pocket.scope}:{});
+      const form=dialog.querySelector('form'),limit=form.elements.limit_idr;
+      function updateFunding(){
+        const scope=form.elements.scope?.value||initialScope;
+        const funded=data.incomes.some(e=>e.scope===scope);
+        limit.readOnly=funded;
+        if(funded)limit.value=Number(pocket?.limit_idr||0).toLocaleString('id-ID');
+        form.querySelector('[data-funded]').hidden=!funded;
+      }
+      form.elements.scope?.addEventListener('change',updateFunding);
+      updateFunding();return;
+    }
     if(cmd==='snapshot'){
       if(!data.assets.some(x=>x.classification==='current')){open('asset','');return}
       dialog.innerHTML=top('Current asset snapshot',btn('close','Close','smallbtn'))+'<form class="fields">'+field('day','Snapshot date','date',today,'max="'+today+'"')+'<button class="action">Enter balances</button></form>';

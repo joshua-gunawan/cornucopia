@@ -9,10 +9,11 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  sql.exec(readFileSync('drizzle/0002_asset_depreciation.sql','utf8'));
  sql.exec(readFileSync('drizzle/0003_expense_funding.sql','utf8'));
  sql.exec(readFileSync('drizzle/0004_pocket_balances.sql','utf8'));
+ sql.exec(readFileSync('drizzle/0005_merge_misc.sql','utf8'));
  const DB={prepare(statement){return {bind(...args){const stmt=sql.prepare(statement);return {all:()=>({results:stmt.all(...args)}),first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})}}}},batch(queries){sql.exec('BEGIN');try{const result=queries.map(q=>q.run());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}}};
  const get=async(user)=> (await api(new Request('https://test/api/state?cycle=2026-12-02'),{DB},user)).json();
  const post=(user,action,x)=>api(new Request('https://test/api/'+action,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(x)}),{DB},user);
- const first=await get('a');assert.equal(first.cycle.start,'2026-11-28');assert.equal(first.budgets.length,8);
+ const first=await get('a');assert.equal(first.cycle.start,'2026-11-28');assert.deepEqual(first.budgets.map(b=>b.name),['Wants','Hangout','Groceries','Gifts','Car Expense','Self-care / Fashion','Rent','Transport','Utilities','Others','Laundry','Daily Expense']);
  assert.equal((await post('a','budget',{request_id:'car',name:'Car',scope:'shared',limit_idr:2000000,start:'2026-11-28'})).status,200);
  const purchase={budget_id:'car',amount:500000,category:'Transport',note:'Petrol',day:'2026-12-01',request_id:'p'};
  await post('b','expense',purchase);await post('b','expense',purchase);
@@ -93,4 +94,20 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  assert.equal((await readPocket('a','2025-04-01')).opening,0);
  assert.equal((await readPocket('b','2025-02-01')).adjustment,-10000);
  assert.equal((await readPocket('b','2025-02-01')).rollover,1);
+});
+
+test('Misc merge preserves scoped balances and historical carry',()=>{
+ const sql=new DatabaseSync(':memory:');
+ for(const migration of ['0000_household','0001_income','0002_asset_depreciation','0003_expense_funding','0004_pocket_balances'])sql.exec(readFileSync('drizzle/'+migration+'.sql','utf8'));
+ sql.exec(`INSERT INTO budgets VALUES ('m','a','Misc','personal'),('o','a','Others','personal'),('b','b','Misc','personal'),('s','a','Misc','shared');
+ INSERT INTO limits_by_cycle VALUES ('m','2025-01-28',100),('o','2025-01-28',50),('o','2025-02-28',70);
+ INSERT INTO pocket_rules VALUES ('m','2025-01-28',1),('o','2025-01-28',0);
+ INSERT INTO expenses VALUES ('e','a','m',10,'Others','Lunch','2025-02-02');
+ INSERT INTO pocket_adjustments VALUES ('j','m','2025-02-03',95,5,'a');`);
+ sql.exec(readFileSync('drizzle/0005_merge_misc.sql','utf8'));
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM budgets').get().n,3);
+ assert.equal(sql.prepare("SELECT amount FROM limits_by_cycle WHERE budget_id='o' AND start='2025-02-28'").get().amount,170);
+ assert.equal(sql.prepare("SELECT amount FROM pocket_merge_carry WHERE budget_id='o' AND start='2025-02-28'").get().amount,95);
+ for(const table of ['expenses','pocket_adjustments'])assert.equal(sql.prepare('SELECT budget_id FROM '+table).get().budget_id,'o');
+ assert.equal(sql.prepare('PRAGMA foreign_key_check').all().length,0);
 });

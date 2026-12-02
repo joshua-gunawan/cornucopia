@@ -24,6 +24,7 @@ balances(id,start,opening) AS (
  UNION ALL
  SELECT b.id,date(b.start,'+1 month'),
  CASE WHEN a.rollover=1 THEN MAX(0,b.opening+a.allocation+a.adjustment-a.spent) ELSE 0 END
+ +COALESCE((SELECT amount FROM pocket_merge_carry c WHERE c.budget_id=b.id AND c.start=date(b.start,'+1 month')),0)
  FROM balances b JOIN activity a ON a.id=b.id AND a.start=b.start,params WHERE b.start<target
 ),
 selected AS (

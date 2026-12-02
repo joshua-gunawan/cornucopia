@@ -12,7 +12,7 @@ export async function migrate() {
   const tx = await client.transaction('write');
   try {
     await tx.execute('CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY)');
-    for (const name of ['0000_household','0001_income','0002_asset_depreciation','0003_expense_funding','0004_pocket_balances']) {
+    for (const name of ['0000_household','0001_income','0002_asset_depreciation','0003_expense_funding','0004_pocket_balances','0005_merge_misc']) {
       if ((await tx.execute({sql:'SELECT name FROM migrations WHERE name=?', args:[name]})).rows.length) continue;
       const source = await readFile(new URL('./drizzle/'+name+'.sql',import.meta.url),'utf8');
       for (const sql of source.split('--> statement-breakpoint')) await tx.execute(sql.trim());

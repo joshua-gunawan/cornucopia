@@ -2,7 +2,7 @@ import express from 'express';
 import cookies from 'cookie-parser';
 import { randomBytes, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { DB, client, migrate } from './database.js';
+import { DB, client, databaseLogContext, migrate } from './database.js';
 import { api } from './api.mjs';
 import { shell } from './ui.mjs';
 import { importPage } from './imports.mjs';
@@ -36,6 +36,13 @@ const file=name=>fileURLToPath(new URL(name,import.meta.url));
 let ready;
 app.use(cookies(),express.text({type:'application/json',limit:'1mb'}));
 app.use(async(req,res,next)=>{
+  if (req.method === 'GET' && req.path === '/api/state' && (process.env.VERCEL || process.env.VERCEL_ENV)) {
+    res.once('finish', () => console.info('cornucopia api/state database', JSON.stringify({
+      ...databaseLogContext,
+      environment: process.env.VERCEL_ENV,
+      status: res.statusCode,
+    })));
+  }
   res.set('Cache-Control','private, no-store');
   ready ||= migrate().catch(e=>{ready=undefined;throw e});
   await ready;

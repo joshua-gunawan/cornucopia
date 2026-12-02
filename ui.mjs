@@ -24,22 +24,26 @@ function client(installNumbers){
   const metric=(label,value,glyph,gold=false)=>card('<div class="metric"><div class="glyph '+(gold?'gold':'')+'">'+icon(glyph)+'</div><div><span>'+label+'</span><b class="money">'+value+'</b></div></div>');
   function budgetRow(b,editable){
     const cost=spent(b.id);
-    const controls=editable?btn('budget',icon('edit')+'<span class="sr"> Edit '+safe(b.name)+'</span>','smallbtn',b.id):'';
     const match=editable&&data.cycle.start<=data.cycle.today?btn('match-pocket','Match bank balance','smallbtn',b.id):'';
     const parts=[fmt(b.limit_idr)+' allocated'];
     if(b.opening)parts.push(fmt(b.opening)+' carried in');
     if(b.adjustment)parts.push(fmt(b.adjustment)+' bank adjustment');
     parts.push(fmt(cost)+' spent');
-    if(editable)return '<details class="pocket-row"><summary><span>'+safe(b.name)+'</span><b>'+fmt(balance(b))+'</b></summary>'+
-      '<p class="bartext">'+parts.join(' · ')+' · '+(b.rollover?'Rolls over':'Resets each month')+'</p><div class="sectionbuttons">'+
-      btn('budget','Edit pocket','smallbtn',b.id)+match+'</div></details>';
-    return '<div class="budgetline '+(balance(b)<0?'warn':'')+'"><div class="spread"><strong>'+safe(b.name)+'</strong>'+controls+'</div>'+
-      '<p><b>'+fmt(balance(b))+' remaining</b></p><div class="bar"><i style="width:'+Math.min(100,Math.max(0,100*cost/Math.max(1,available(b))))+'%"></i></div>'+
-      '<p class="bartext">'+parts.join(' · ')+'</p><p class="bartext">'+safe(b.scope)+' · '+(b.rollover?'Rolls over':'Resets each month')+'</p>'+match+'</div>';
+    const remaining=available(b)-cost;
+    const usage=Math.min(100,Math.max(0,100*cost/Math.max(1,available(b))));
+    const bar=editable?'':'<div class="bar"><i style="width:'+usage+'%"></i></div>';
+    const actions=editable?'<div class="sectionbuttons">'+btn('budget','Edit pocket','smallbtn',b.id)+match+'</div>':'';
+    if(!editable)parts.push(safe(b.scope));
+    parts.push(b.rollover?'Rolls over':'Resets each month');
+    return '<details class="pocket-row'+(remaining<0?' warn':'')+'"><summary><span>'+safe(b.name)+'</span><b>'+fmt(remaining)+'</b></summary>'+
+      bar+'<p class="bartext">'+parts.join(' · ')+'</p>'+actions+'</details>';
+  }
+  function pocketList(pockets,editable){
+    return '<div class="spread bartext"><span>Pocket</span><span>Remaining</span></div>'+pockets.map(b=>budgetRow(b,editable)).join('');
   }
 
   function expenseRow(x){return '<div class="row"><div><strong>'+(x.mine?btn('edit-expense',safe(x.note||x.category)+' '+icon('edit'),'plain',x.id):safe(x.note||x.category))+'</strong><small>'+pretty(x.day)+' · '+safe(getBudget(x.budget_id)?.name||'Budget')+' · '+safe(x.category)+'</small></div><strong>'+fmt(x.amount)+'</strong></div>'}
-  function home(){const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||data.budgets.find(b=>b.name.toLowerCase()==='daily expense');const closed=data.cycle.end<data.cycle.today;const days=Math.max(1,Math.round((Date.parse(data.cycle.end)-Date.parse(data.cycle.start>data.cycle.today?data.cycle.start:data.cycle.asOf))/86400000)+1);return '<section class="hero"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+'</h2><div class="big">'+(daily?fmt(closed?balance(daily):Math.max(0,Math.floor(balance(daily)/days))):'—')+'</div><p class="detail">'+(daily?fmt(balance(daily))+(closed?' at cycle end':' left in Daily Expense · '+days+' days left'):'Set Daily Expense in Budgets to see your allowance.')+'</p><div class="herofoot">'+(data.cycle.isCurrent?btn('inbox','Review suggestions ('+data.suggestions.length+')','quiet'):btn('inbox','Review suggestions','quiet'))+'</div></section><div class="stats">'+['personal','shared'].map((s,i)=>metric((i?'Shared':'Personal')+' remaining',fmt(sum(data.budgets.filter(b=>b.scope===s),balance)),i?'shared':'user',!!i)).join('')+'</div><div class="grid">'+card(top('Budget usage',btn('budgets','View all','smallbtn'))+(data.budgets.slice(0,4).map(b=>budgetRow(b,false)).join('')||empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets'))))+card(top('Recent expenses',btn('expenses','View all','smallbtn'))+(data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4).map(expenseRow).join('')||empty('Expenses you record this month will appear here.')))+'</div>'}
+  function home(){const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||data.budgets.find(b=>b.name.toLowerCase()==='daily expense');const closed=data.cycle.end<data.cycle.today;const days=Math.max(1,Math.round((Date.parse(data.cycle.end)-Date.parse(data.cycle.start>data.cycle.today?data.cycle.start:data.cycle.asOf))/86400000)+1);return '<section class="hero"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+'</h2><div class="big">'+(daily?fmt(closed?balance(daily):Math.max(0,Math.floor(balance(daily)/days))):'—')+'</div><p class="detail">'+(daily?fmt(balance(daily))+(closed?' at cycle end':' left in Daily Expense · '+days+' days left'):'Set Daily Expense in Budgets to see your allowance.')+'</p><div class="herofoot">'+(data.cycle.isCurrent?btn('inbox','Review suggestions ('+data.suggestions.length+')','quiet'):btn('inbox','Review suggestions','quiet'))+'</div></section><div class="stats">'+['personal','shared'].map((s,i)=>metric((i?'Shared':'Personal')+' remaining',fmt(sum(data.budgets.filter(b=>b.scope===s),balance)),i?'shared':'user',!!i)).join('')+'</div><div class="grid">'+card(top('Budget usage',btn('budgets','View all','smallbtn'))+(data.budgets.length?pocketList(data.budgets.slice(0,4),false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets'))))+card(top('Recent expenses',btn('expenses','View all','smallbtn'))+(data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4).map(expenseRow).join('')||empty('Expenses you record this month will appear here.')))+'</div>'}
   function incomePanel(scope){
     const entries=data.incomes.filter(e=>e.scope===scope);
     const actual=sum(entries,e=>e.amount);
@@ -56,7 +60,7 @@ function client(installNumbers){
       const pockets=data.budgets.filter(b=>b.scope===scope);
       const title=scope==='personal'?'Personal pockets':'Shared pockets';
       return card(top(title,btn('budget','Add '+scope+' pocket','smallbtn',scope))+incomePanel(scope)+
-        (pockets.length?'<div class="spread bartext"><span>Pocket</span><span>Remaining</span></div>'+pockets.map(b=>budgetRow(b,true)).join(''):empty('No '+scope+' pockets yet.')));
+        (pockets.length?pocketList(pockets,true):empty('No '+scope+' pockets yet.')));
     }).join('')+'</div>';
   }
   function expenses(){const rows=data.expenses.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase());const cats=new Map();for(const x of rows)cats.set(x.category,(cats.get(x.category)||0)+Number(x.amount));const order=[...cats].sort((a,b)=>b[1]-a[1]);const max=Math.max(1,...cats.values());const filtered=rows.filter(x=>!category||x.category===category).sort((a,b)=>b.day.localeCompare(a.day));return '<div class="filters">'+['All','Personal','Shared'].map(s=>btn('scope',s,'pill '+(scope===s?'selected':''),s)).join('')+'</div><div class="stats">'+metric('Confirmed spending',fmt(sum(rows,x=>x.amount)),'expenses')+metric('Transactions',String(rows.length),'budgets',true)+'</div><div class="grid">'+card(top('Spending by category')+(order.map(([name,v])=>'<div class="budgetline"><div class="spread">'+btn('category',safe(name),'plain',name)+'<strong>'+fmt(v)+'</strong></div><div class="bar"><i style="width:'+Math.max(0,100*v/max)+'%"></i></div></div>').join('')||empty('Category totals appear after your first entry.')))+card(top(category?safe(category):'Transactions',category?btn('category','Clear filter','smallbtn'):'')+(filtered.map(expenseRow).join('')||empty('No transactions in this view.')))+'</div>'}

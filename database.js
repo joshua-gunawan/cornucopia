@@ -18,7 +18,7 @@ export async function migrate() {
   });
   try {
     await tx.execute('CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY)');
-    for (const name of ['0000_household','0001_income','0002_asset_depreciation','0003_expense_funding','0004_pocket_balances','0005_merge_misc','0006_shared_defaults','0007_budget_plans']) {
+    for (const name of ['0000_household','0001_income','0002_asset_depreciation','0003_expense_funding','0004_pocket_balances','0005_merge_misc','0006_shared_defaults','0007_budget_plans','0008_mail_relays']) {
       stage=name;
       if ((await tx.execute({sql:'SELECT name FROM migrations WHERE name=?', args:[name]})).rows.length) continue;
       const source = await readFile(new URL('./drizzle/'+name+'.sql',import.meta.url),'utf8');

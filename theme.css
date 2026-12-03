@@ -154,3 +154,8 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 @media(min-width:420px) and (max-width:680px){
  .content>.dashboard-header{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"brand month privacy" "title action action"}
 }
+.relay-list{margin-block:var(--s3)}
+.relay-setup{margin-top:var(--s3);overflow-wrap:anywhere}
+.relay-setup dl{margin-block:var(--s2);font-size:var(--type-label)}
+.relay-setup dt{font-weight:600}
+.relay-setup dd{margin:0 0 var(--s2);user-select:all}

@@ -234,12 +234,13 @@ function client(installNumbers){
     return '<div class="stats">'+summary+'</div><div class="stack"><div class="grid">'+monthlyAssetSummary(rows,latest)+card(top('Trailing 12 months')+assetChart(rows,day))+'</div>'+card(top('Holdings','<div class="sectionbuttons">'+btn('import-assets','Import CSV','smallbtn')+btn('export-assets','Export CSV','smallbtn')+'</div>')+btn('asset','Add holding','btn')+(grouped||empty('Add a holding and platform to start your snapshots.')))+'</div>';
   }
   function inbox(){
+    const relaySettings=btn('mail-relays','Email relays','smallbtn');
     if(!data.cycle.isCurrent){
-      return card(top('Suggestions are available in the current month')+
+      return card(top('Suggestions are available in the current month',relaySettings)+
         empty('Switch months to review your pending transaction drafts.',btn('current-inbox','Open current month','action')));
     }
     const drafts=data.suggestions.map(s=>'<div class="budgetline"><div class="spread"><strong>'+safe(s.note||'Quick expense')+'</strong><b>'+fmt(s.amount)+'</b></div><p class="bartext">'+pretty(s.day)+'</p><div class="sectionbuttons">'+btn('approve','Review','btn',s.id)+btn('dismiss','Dismiss','smallbtn',s.id)+'</div></div>').join('');
-    return card(top('For your review','<a class="smallbtn" href="/imports">Import alerts</a>')+
+    return card(top('For your review','<div class="sectionbuttons"><a class="smallbtn" href="/imports">Import alerts</a>'+relaySettings+'</div>')+
       (drafts||empty('No pending suggestions. Imported transaction alerts appear here for review.')));
   }
   const monthLabel=(date,options)=>date.toLocaleDateString('en-GB',{timeZone:'UTC',...options});
@@ -337,6 +338,82 @@ function client(installNumbers){
      body.allocations=[...form.querySelectorAll('[data-budget]')].map(input=>({id:input.dataset.budget,amount:numeric(input.value)}));
     }
     Object.assign(body,typeof extra==='function'?extra(form):extra);form.dataset.requestId||=crypto.randomUUID();body.request_id=form.dataset.requestId;try{const r=await fetch('/api/'+action+query(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok){let msg='Save failed ('+r.status+').';try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}dialog.close();await refresh()}catch(err){form.querySelector('.msg').textContent=err.message;button.disabled=false}};if(!dialog.open)dialog.showModal()}
+  function openMailRelays(){
+    dialog.innerHTML=top('Email relays',btn('close','Close','smallbtn'))+
+      '<p class="muted">Each relay sends labeled Gmail alerts to your Suggestions.</p>'+
+      '<div class="relay-list"></div><form class="fields">'+
+      field('mailbox','Forwarding inbox','email','','maxlength="254"')+
+      field('label','Gmail label','text','Cornucopia-Bank-Alerts','maxlength="100"')+
+      '<button class="action" type="submit">Create relay</button></form>'+
+      '<div role="status" class="msg"></div><div class="relay-setup"></div>';
+    const list=dialog.querySelector('.relay-list');
+    const form=dialog.querySelector('form');
+    const button=form.querySelector('[type="submit"]');
+    const status=dialog.querySelector('.msg');
+    const setup=dialog.querySelector('.relay-setup');
+    async function request(body){
+      const res=await fetch('/api/mail-relays',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+      if(res.status===204)return;
+      const result=await res.json().catch(()=>null);
+      if(!res.ok)throw Error(result?.error||(res.status===401?'Sign in again to manage your relays.':'Could not update email relays. Try again.'));
+      return result;
+    }
+    async function showRelays(){
+      const {relays}=await request();
+      list.replaceChildren();
+      if(!relays.length)list.innerHTML='<p class="muted">No relays set up.</p>';
+      for(const relay of relays){
+        const row=document.createElement('div');
+        row.className='row relay-row';
+        row.innerHTML='<div><strong>'+safe(relay.mailbox)+'</strong><small>'+safe(relay.label)+'</small></div>'+
+          '<button type="button" class="smallbtn">Revoke</button>';
+        row.querySelector('button').onclick=async event=>{
+          if(!confirm('Revoke this relay? It will stop creating suggestions.'))return;
+          const control=event.currentTarget;
+          control.disabled=true;
+          status.textContent='';
+          try{
+            await request({action:'revoke',id:relay.id});
+            if(setup.dataset.relay===relay.id)setup.replaceChildren();
+            await showRelays();
+            status.textContent='Relay revoked.';
+          }catch(error){status.textContent=error.message;control.disabled=false}
+        };
+        list.append(row);
+      }
+    }
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      button.disabled=true;
+      status.textContent='';
+      try{
+        const relay=await request(Object.fromEntries(new FormData(form)));
+        if(!setup.isConnected)return;
+        setup.dataset.relay=relay.id;
+        setup.innerHTML='<h3>Apps Script properties</h3><p class="muted">Copy the values into the forwarding inbox’s Apps Script project. The secret is shown only here.</p><dl></dl>';
+        const properties={
+          CORNUCOPIA_ORIGIN:location.origin,
+          CORNUCOPIA_RELAY_ROUTE:relay.id,
+          CORNUCOPIA_MAILBOX_EMAIL:relay.mailbox,
+          CORNUCOPIA_GMAIL_LABEL:relay.label,
+          CORNUCOPIA_RELAY_SECRET:relay.secret,
+        };
+        for(const [name,value] of Object.entries(properties)){
+          const key=document.createElement('dt'), entry=document.createElement('dd');
+          key.textContent=name;
+          entry.textContent=value;
+          setup.querySelector('dl').append(key,entry);
+        }
+        form.reset();
+        status.textContent='Relay created.';
+        await showRelays();
+      }catch(error){status.textContent=error.message}
+      finally{button.disabled=false}
+    };
+    dialog.addEventListener('close',()=>setup.replaceChildren(),{once:true});
+    dialog.showModal();
+    showRelays().catch(error=>{status.textContent=error.message});
+  }
   function openCsvImport(assets=false){
     const {start,end}=data.cycle;
     dialog.innerHTML=top(assets?'Import asset snapshots':'Import CSV',btn('close','Close','smallbtn'))+
@@ -395,6 +472,7 @@ function client(installNumbers){
   const scopeList=[['personal','Personal'],['shared','Shared']];
   const classes=assetGroups.flatMap(g=>g[1]);
   function open(cmd,id){
+    if(cmd==='mail-relays'){openMailRelays();return}
     if(cmd==='import-csv'||cmd==='import-assets'){openCsvImport(cmd==='import-assets');return}
     const today=data.cycle.asOf;
     if(data.cycle.start>data.cycle.today&&['expense','asset','snapshot','valuation'].includes(cmd)){modal('Future cycle','<p>Record actual transactions and valuations once this cycle begins.</p>','', 'Close');dialog.querySelector('form').onsubmit=e=>{e.preventDefault();dialog.close()};return}

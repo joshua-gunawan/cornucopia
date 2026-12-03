@@ -10,10 +10,12 @@ function installBankAlertRelay() {
 function relaySettings(properties) {
   const defaultMailbox = 'joshuadanmarianna@gmail.com';
   const route = (properties.getProperty('CORNUCOPIA_RELAY_ROUTE') || '').trim();
-  if (route && route !== 'marianna') throw new Error('CORNUCOPIA_RELAY_ROUTE must be blank or marianna.');
+  if (route && route !== 'marianna' && !/^[a-f0-9]{32}$/.test(route)) {
+    throw new Error('Use the relay ID shown in Cornucopia.');
+  }
   const mailbox = route ? (properties.getProperty('CORNUCOPIA_MAILBOX_EMAIL') || '').trim().toLowerCase() : defaultMailbox;
-  if (route && (!mailbox || mailbox === defaultMailbox)) {
-    throw new Error('Set CORNUCOPIA_MAILBOX_EMAIL to Marianna’s separate forwarding inbox.');
+  if (route && !mailbox) {
+    throw new Error('Set CORNUCOPIA_MAILBOX_EMAIL to the configured forwarding inbox.');
   }
   const profile = Gmail.Users.getProfile('me');
   if (profile.emailAddress.toLowerCase() !== mailbox) {
@@ -24,7 +26,8 @@ function relaySettings(properties) {
   if (!/^https:\/\/[a-z0-9.-]+$/i.test(origin) || !secret) {
     throw new Error('Set CORNUCOPIA_ORIGIN and CORNUCOPIA_RELAY_SECRET.');
   }
-  return {url: origin + '/api/mail-suggestion' + (route ? '/' + route : ''), secret};
+  const label = (properties.getProperty('CORNUCOPIA_GMAIL_LABEL') || 'Cornucopia-Bank-Alerts').trim();
+  return {url: origin + '/api/mail-suggestion' + (route ? '/' + route : ''), secret, label, mailbox};
 }
 
 function extractPlainText(part) {
@@ -39,15 +42,18 @@ function relayBankAlerts() {
   if (!lock.tryLock(1000)) return;
   try {
     const properties = PropertiesService.getScriptProperties();
-    const {url, secret} = relaySettings(properties);
+    const {url, secret, label, mailbox} = relaySettings(properties);
     const scanFrom = Number(properties.getProperty('SCAN_FROM'));
     if (!scanFrom) throw new Error('Run installBankAlertRelay first.');
+    const gmailLabel = (Gmail.Users.Labels.list('me').labels || []).find(item => item.name === label);
+    if (!gmailLabel) throw new Error('Create the configured label in the forwarding inbox.');
     const cutoff = Date.now();
     let pageToken;
     let created = 0;
     do {
       const page = Gmail.Users.Messages.list('me', {
-        q: 'label:Cornucopia-Bank-Alerts after:' + Math.floor(scanFrom / 1000),
+        labelIds: [gmailLabel.id],
+        q: 'after:' + Math.floor(scanFrom / 1000),
         maxResults: 100,
         pageToken
       });
@@ -60,7 +66,7 @@ function relayBankAlerts() {
           method: 'post',
           contentType: 'application/json',
           headers: {Authorization: 'Bearer ' + secret},
-          payload: JSON.stringify({id: item.id, text: text.slice(0, 100000), receivedAt}),
+          payload: JSON.stringify({id: item.id, text: text.slice(0, 100000), receivedAt, mailbox, label}),
           followRedirects: false,
           muteHttpExceptions: true
         });

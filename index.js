@@ -68,33 +68,54 @@ app.get('/auth/callback',async(req,res)=>{
   ],'write');
   res.cookie(prefix+'session',key,{...cookie,maxAge}).redirect('/');
 });
-function receiveMailSuggestion(secretVariable,ownerVariable,secondary=false){
+const relayId=/^[a-f0-9]{32}$/;
+function validRelaySecret(req,secretHash){
+  const credential=/^Bearer (\S+)$/.exec(req.get('authorization')||'');
+  return credential!==null&&timingSafeEqual(Buffer.from(hash(credential[1]),'hex'),Buffer.from(secretHash,'hex'));
+}
+async function saveMailSuggestion(req,res,owner,relay){
+  let input;
+  try { input=JSON.parse(req.body); } catch { return res.sendStatus(400); }
+  if(typeof input?.id!=='string'||!/^[a-z0-9_-]{1,128}$/i.test(input.id)||
+    typeof input.text!=='string'||input.text.length>100000||
+    !Number.isSafeInteger(input.receivedAt)||input.receivedAt<=0||input.receivedAt>Date.now()+60000)return res.sendStatus(400);
+  if(relay&&(input.mailbox!==relay.mailbox||input.label!==relay.label))return res.sendStatus(403);
+  const draft=parseBankAlert(input.text);
+  if(!draft)return res.sendStatus(422);
+  const day=new Date(input.receivedAt+7*3600000).toISOString().slice(0,10);
+  const id='gmail-'+hash(owner+':'+input.id);
+  const args=[id,owner,draft.note,draft.amount,day];
+  const result=await client.execute(relay?{
+    sql:'INSERT OR IGNORE INTO suggestions(id,owner,note,amount,day) SELECT ?,?,?,?,? FROM mail_relays WHERE id=? AND secret_hash=?',
+    args:[...args,relay.id,relay.secret_hash],
+  }:{sql:'INSERT OR IGNORE INTO suggestions(id,owner,note,amount,day) VALUES(?,?,?,?,?)',args});
+  res.json({created:result.rowsAffected===1});
+}
+function receiveLegacyAlert(secretVariable,ownerVariable,secondary=false){
   return async(req,res)=>{
     const secret=process.env[secretVariable]?.trim();
     const email=process.env[ownerVariable]?.trim().toLowerCase();
     if(!secret||!email||!allow.has(email))return res.sendStatus(503);
     if(secondary&&(secret===process.env.GMAIL_SUGGESTION_SECRET?.trim()||
       email===process.env.GMAIL_SUGGESTION_OWNER_EMAIL?.trim().toLowerCase()))return res.sendStatus(503);
-    const supplied=req.get('authorization')||'';
-    if(!timingSafeEqual(Buffer.from(hash(supplied),'hex'),Buffer.from(hash('Bearer '+secret),'hex')))return res.sendStatus(401);
-    let input;
-    try { input=JSON.parse(req.body); } catch { return res.sendStatus(400); }
-    if(typeof input?.id!=='string'||! /^[a-z0-9_-]{1,128}$/i.test(input.id)||
-      typeof input.text!=='string'||input.text.length>100000||
-      !Number.isSafeInteger(input.receivedAt)||input.receivedAt<=0||input.receivedAt>Date.now()+60000)return res.sendStatus(400);
-    const draft=parseBankAlert(input.text);
-    if(!draft)return res.sendStatus(422);
+    if(!validRelaySecret(req,hash(secret)))return res.sendStatus(401);
     const account=(await client.execute({sql:'SELECT subject FROM google_accounts WHERE email=?',args:[email]})).rows[0];
     if(!account)return res.status(409).json({error:'The configured owner must sign in to Cornucopia once.'});
-    const day=new Date(input.receivedAt+7*3600000).toISOString().slice(0,10);
-    const id='gmail-'+hash(account.subject+':'+input.id);
-    const result=await client.execute({sql:'INSERT OR IGNORE INTO suggestions(id,owner,note,amount,day) VALUES(?,?,?,?,?)',
-      args:[id,account.subject,draft.note,draft.amount,day]});
-    res.json({created:result.rowsAffected===1});
+    await saveMailSuggestion(req,res,account.subject);
   };
 }
-app.post('/api/mail-suggestion',receiveMailSuggestion('GMAIL_SUGGESTION_SECRET','GMAIL_SUGGESTION_OWNER_EMAIL'));
-app.post('/api/mail-suggestion/marianna',receiveMailSuggestion('GMAIL_MARIANNA_SECRET','GMAIL_MARIANNA_OWNER_EMAIL',true));
+app.post('/api/mail-suggestion',receiveLegacyAlert('GMAIL_SUGGESTION_SECRET','GMAIL_SUGGESTION_OWNER_EMAIL'));
+app.post('/api/mail-suggestion/marianna',receiveLegacyAlert('GMAIL_MARIANNA_SECRET','GMAIL_MARIANNA_OWNER_EMAIL',true));
+app.post('/api/mail-suggestion/:id',async(req,res)=>{
+  if(!relayId.test(req.params.id))return res.sendStatus(401);
+  const result=await client.execute({
+    sql:'SELECT DISTINCT r.id,r.owner,r.mailbox,r.label,r.secret_hash,a.email FROM mail_relays r JOIN google_accounts a ON a.subject=r.owner WHERE r.id=?',
+    args:[req.params.id],
+  });
+  const relay=result.rows.find(row=>allow.has(row.email));
+  if(!relay||!validRelaySecret(req,relay.secret_hash))return res.sendStatus(401);
+  await saveMailSuggestion(req,res,relay.owner,relay);
+});
 app.use(async(req,res,next)=>{
   const key=req.cookies[prefix+'session'];
   const session=typeof key==='string' && (await client.execute({sql:'SELECT subject,email FROM sessions WHERE hash=? AND expires>?',args:[hash(key),Date.now()]})).rows[0];
@@ -106,6 +127,36 @@ app.use(async(req,res,next)=>{
 app.post('/auth/logout',async(req,res)=>{
   await client.execute({sql:'DELETE FROM sessions WHERE hash=?',args:[hash(req.cookies[prefix+'session'])]});
   res.clearCookie(prefix+'session',cookie).redirect('/');
+});
+app.get('/api/mail-relays',async(req,res)=>{
+  const {rows}=await client.execute({
+    sql:'SELECT id,mailbox,label FROM mail_relays WHERE owner=? ORDER BY mailbox,label',args:[res.locals.session.subject],
+  });
+  res.json({relays:rows});
+});
+app.post('/api/mail-relays',async(req,res)=>{
+  let input;
+  try { input=JSON.parse(req.body); } catch { return res.sendStatus(400); }
+  const owner=res.locals.session.subject;
+  if(input?.action==='revoke'){
+    const id=input.id;
+    if(typeof id!=='string'||!relayId.test(id))return res.sendStatus(400);
+    const result=await client.execute({sql:'DELETE FROM mail_relays WHERE id=? AND owner=?',args:[id,owner]});
+    return res.sendStatus(result.rowsAffected?204:404);
+  }
+  const mailbox=typeof input?.mailbox==='string'?input.mailbox.trim().toLowerCase():'';
+  const label=typeof input?.label==='string'?input.label.trim():'';
+  if(mailbox.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mailbox)||!label||label.length>100||/[\u0000-\u001f]/.test(label)){
+    return res.status(400).json({error:'Enter a valid forwarding inbox and Gmail label.'});
+  }
+  const id=randomBytes(16).toString('hex');
+  const secret=token();
+  const result=await client.execute({
+    sql:'INSERT INTO mail_relays(id,owner,mailbox,label,secret_hash) VALUES (?,?,?,?,?) ON CONFLICT(mailbox,label) DO NOTHING',
+    args:[id,owner,mailbox,label,hash(secret)],
+  });
+  if(!result.rowsAffected)return res.status(409).json({error:'This inbox and label already have a relay.'});
+  res.status(201).json({id,mailbox,label,secret});
 });
 app.post('/api/csv-import',async(req,res)=>{
   let input;

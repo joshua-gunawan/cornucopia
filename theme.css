@@ -112,3 +112,28 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .drop-target{box-shadow:inset 0 2px var(--action)}
 .pocket-arrows{display:flex}
 .pocket-arrows button{min-width:32px;padding-inline:4px}
+.header-controls{grid-area:month;display:flex;justify-content:flex-end;align-items:center;gap:var(--s2)}
+.content>.dashboard-header{grid-template-areas:"title month action";background:var(--page)}
+.amount-toggle{width:44px;min-height:44px;padding:0;border-radius:var(--control)}
+.amount-toggle:hover{background:var(--tint)}
+.compact-money{white-space:nowrap;font-variant-numeric:tabular-nums}
+.asset-change{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--s2);margin:var(--s4) 0 var(--s1);padding:var(--s3);background:var(--tint);border-radius:var(--control)}
+.asset-change dt{font-size:var(--type-label);font-weight:600}
+.asset-change dd{margin:0;font:600 var(--type-metric)/1.2 "Instrument Sans",Inter,sans-serif}
+.cash-summary{margin-top:var(--s4);border-collapse:collapse}
+.cash-summary th,.cash-summary td{padding:var(--s2) 0;border-bottom:1px solid var(--border)}
+.cash-summary thead th:not(:first-child){text-align:right}
+.cash-summary thead th{color:var(--secondary);font-weight:500}
+.week-value{display:block;margin-bottom:var(--s1);font-size:clamp(.625rem,2.8vw,.75rem);font-variant-numeric:tabular-nums;white-space:nowrap}
+.expense-export{display:flex;justify-content:flex-end;margin-bottom:var(--s2)}
+#pull-status:not(:empty){position:fixed;z-index:5;bottom:calc(88px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);border-radius:var(--control);padding:var(--s2) var(--s3);box-shadow:var(--shadow);white-space:nowrap}
+@media(max-width:680px){
+ .content{padding-top:calc(var(--s2) + env(safe-area-inset-top))}
+ .content>.dashboard-header{grid-template-areas:"brand month" "title action";isolation:isolate}
+ .mobilebrand{background:var(--page);color:var(--ink)}
+ .header-controls{gap:var(--s1)}
+ .week-chart{gap:var(--s1)}
+}
+@media(pointer:coarse){
+ html:has(#app){overscroll-behavior-y:none}
+}

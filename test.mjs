@@ -12,6 +12,7 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  sql.exec(readFileSync('drizzle/0005_merge_misc.sql','utf8'));
  sql.exec(readFileSync('drizzle/0006_shared_defaults.sql','utf8'));
  sql.exec(readFileSync('drizzle/0007_budget_plans.sql','utf8'));
+ sql.exec(readFileSync('drizzle/0009_allocation_notes.sql','utf8'));
  const DB={prepare(statement){return {bind(...args){const stmt=sql.prepare(statement);return {all:()=>({results:stmt.all(...args)}),first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})}}}},batch(queries){sql.exec('BEGIN');try{const result=queries.map(q=>q.run());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}}};
  const get=async(user)=> (await api(new Request('https://test/api/state?cycle=2026-12-02'),{DB},user)).json();
  const post=(user,action,x)=>api(new Request('https://test/api/'+action,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(x)}),{DB},user);
@@ -32,7 +33,7 @@ test('two users, cycle balances, approvals and private assets',async()=>{
   const state=await (await api(new Request('https://test/api/state?cycle='+allocationDate),{DB},user)).json();
   return state.budgets.map(b=>({id:b.id,amount:b.id==='car'?amount:0}));
  };
- const plan=async(user,amount)=>monthPost(user,'allocate',{allocations:await plans(user,date,amount)},date);
+ const plan=async(user,amount)=>monthPost(user,'allocate',{allocations:(await plans(user,date,amount)).map(b=>b.id==='car'?{...b,note:user+' allocation'}:b)},date);
  const income={id:'pay-b',income_type:'Salary',notes:'Household contribution',amount:3200000};
  assert.equal((await monthPost('b','income',{...income,scope:'shared'},date)).status,400);
  assert.equal((await monthPost('b','income',income,date)).status,200);
@@ -51,6 +52,12 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  assert.equal(future.suggestions.length,0);
  assert.equal(future.budgets.find(b=>b.id==='car').limit_idr,3400000);
  assert.equal(future.budgets.find(b=>b.id==='car').my_allocation,3200000);
+ assert.equal(future.budgets.find(b=>b.id==='car').allocation_note,'b allocation');
+ assert.equal((await get('b')).budgets.find(b=>b.id==='car').allocation_note,'');
+ assert.equal((await monthPost('b','allocation-note',{budget_id:'car',note:'Changed note'},date)).status,200);
+ assert.equal((await monthPost('b','allocation-note',{budget_id:'daily-a',note:'Private'},date)).status,400);
+ const otherPlan=await (await api(new Request('https://test/api/state?cycle='+date),{DB},'a')).json();
+ assert.equal(otherPlan.budgets.find(b=>b.id==='car').allocation_note,'a allocation');
  assert.equal((await get('b')).budgets.find(b=>b.id==='car').limit_idr,2000000);
  const order=(await get('a')).budgets.filter(b=>b.scope==='shared').map(b=>b.id).reverse();
  assert.equal((await post('a','budget-order',{scope:'shared',pockets:order})).status,200);

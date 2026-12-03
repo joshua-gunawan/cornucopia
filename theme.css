@@ -159,3 +159,14 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .relay-setup dl{margin-block:var(--s2);font-size:var(--type-label)}
 .relay-setup dt{font-weight:600}
 .relay-setup dd{margin:0 0 var(--s2);user-select:all}
+.fields,.fields label{min-width:0}
+.fields input[type="date"]{display:block;min-width:0;max-width:100%}
+.fields input[type="date"]::-webkit-date-and-time-value{text-align:start;min-height:1.5em}
+.modal[open]:has(.allocation-form){display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.allocation-form{grid-template-rows:minmax(0,1fr) auto;min-height:0;gap:0}
+.allocation-inputs{overflow-y:auto;overscroll-behavior:contain;padding:4px 4px var(--s3);align-content:start}
+.allocation-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:var(--s2)}
+.allocation-footer{display:grid;gap:var(--s2);padding-top:var(--s3);border-top:1px solid var(--border);background:var(--surface)}
+.allocation-footer output{font-weight:600;font-variant-numeric:tabular-nums}
+.allocation-note{white-space:pre-line;overflow-wrap:anywhere}
+.allocation-entry textarea{min-height:44px;min-width:0}

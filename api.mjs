@@ -2,6 +2,10 @@ import {pocketLedger} from './pockets.mjs';
 class InputError extends Error {}
 function check(condition,message){if(!condition) throw new InputError(message)}
 function string(v,max=160){check(typeof v==='string' && v.trim() && v.trim().length<=max,'Please check the text fields.');return v.trim()}
+function allocationNote(value){
+ check(typeof value==='string'&&value.trim().length<=500,'Keep allocation notes under 501 characters.');
+ return value.trim();
+}
 function number(v,min,max){check(v!==null && v!=='' && Number.isFinite(Number(v)) && Number(v)>=min && Number(v)<=max,'Please check the amount.');return Number(v)}
 function amount(v){const n=number(v,-1e12,1e12);check(Number.isSafeInteger(n),'Enter whole rupiah.');return n}
 function day(v){check(typeof v==='string' && /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,10)===v,'Choose a valid date.');return v}
@@ -33,14 +37,15 @@ export async function api(req,env,user,email=''){
  // Keep existing default IDs stable when the display order changes.
  const defaults={4:'Transport',5:'Others',9:'Hangout',10:'Wants'};
  await q("INSERT OR IGNORE INTO budgets(id,owner,name,scope) SELECT 'default-'||?||'-'||j.key,?,j.value,'personal' FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM budgets WHERE owner=? AND scope='personal' AND lower(trim(name))=lower(j.value))",user,user,JSON.stringify(defaults),user).run();
- const [budgets,previousBudgets,allExpenses,assets,suggestions,incomes,contributions,orderRows]=await Promise.all([
+ const [budgets,previousBudgets,allExpenses,assets,suggestions,incomes,contributions,orderRows,notes]=await Promise.all([
  rows(pocketLedger+"SELECT * FROM selected ORDER BY name",period.start,asOf,user), limitsFor(period.previous),
  rows("SELECT e.id,e.budget_id,e.amount,e.category,e.note,e.day,e.owner=? AS mine FROM expenses e LEFT JOIN budgets b ON b.id=e.budget_id WHERE (b.owner=? OR b.scope='shared' OR (e.budget_id IS NULL AND e.owner=?)) AND day BETWEEN ? AND ? ORDER BY day DESC,e.rowid DESC",user,user,user,period.previous,period.end),
  rows("SELECT id,name,platform,kind,classification,currency,quantity,price,fx,day,dep_end,residual FROM assets WHERE owner=? AND day<=? ORDER BY day DESC,rowid DESC",user,asOf),
  isCurrent?rows("SELECT id,note,amount,day FROM suggestions WHERE owner=? AND status='pending' ORDER BY day DESC",user):[],
  rows("SELECT id,name,amount,scope,income_type,owner=? AS mine FROM income_entries WHERE start=? AND "+visible+" ORDER BY rowid",user,period.start,user),
  rows("SELECT b.id,"+limitSQL+" AS base,"+ownContributionSQL+" AS current,"+ownContributionSQL+" AS previous FROM budgets b WHERE scope='shared'",period.start,period.start,period.start,period.start,user,period.previous,user),
- rows("SELECT scope,pockets FROM budget_order WHERE owner=?",user)]);
+ rows("SELECT scope,pockets FROM budget_order WHERE owner=?",user),
+ rows("SELECT budget_id,note FROM allocation_notes WHERE owner=? AND start=?",user,period.start)]);
  const order=['Daily Expense','Wants','Hangout','Groceries','Gifts','Car Expense','Self-care / Fashion','Rent','Transport','Utilities','Others','Laundry'].map(name=>name.toLowerCase());
  const rank=name=>{const position=order.indexOf(name.toLowerCase());return position<0?order.length:position};
  budgets.sort((a,b)=>rank(a.name)-rank(b.name)||a.name.localeCompare(b.name));
@@ -51,10 +56,12 @@ export async function api(req,env,user,email=''){
   for(let i=0;i<budgets.length;i++)if(budgets[i].scope===scope)budgets[i]=ordered[index++];
  }
  const contributionsById=new Map(contributions.map(c=>[c.id,c]));
+ const notesById=new Map(notes.map(n=>[n.budget_id,n.note]));
  for(const b of budgets){
   const contribution=contributionsById.get(b.id);
   b.my_allocation=contribution?.current??b.limit_idr;
   b.base_limit=contribution?.base??b.limit_idr;
+  b.allocation_note=notesById.get(b.id)||'';
  }
  for(const b of previousBudgets)b.my_allocation=b.scope==='shared'?contributionsById.get(b.id)?.previous||0:b.limit_idr;
  return response({me:{name:email?.split('@')[0]||'Member'},budgets,expenses:allExpenses.filter(e=>e.day>=period.start),previousExpenses:allExpenses.filter(e=>e.day<period.start),assets,suggestions,previousBudgets,incomes,cycle:{...period,today,asOf,current,isCurrent}});
@@ -78,6 +85,10 @@ export async function api(req,env,user,email=''){
   check(x.scope===undefined||x.scope==='personal','Record new income under Personal.');
   await q("INSERT OR IGNORE INTO income_entries(id,owner,scope,start,name,amount,income_type) VALUES(?,?,'personal',?,?,?,?)",id,user,period.start,notes,n,type).run();
  }
+ }else if(action==='allocation-note'){
+ const pocket=await budget(x.budget_id);
+ const note=allocationNote(x.note);
+ await q("INSERT INTO allocation_notes(owner,start,budget_id,note) VALUES(?,?,?,?) ON CONFLICT(owner,start,budget_id) DO UPDATE SET note=excluded.note",user,period.start,pocket.id,note).run();
  }else if(action==='allocate'){
  if(x.copy)check(period.start>=current,'Copy is available for current and future months.');
  const budgets=await limitsFor(period.start);
@@ -85,6 +96,7 @@ export async function api(req,env,user,email=''){
  check(Array.isArray(entries)&&entries.length===budgets.length&&entries.length>0,'Refresh and review your budget list.');
  const values=new Map(entries.map(e=>[string(e.id,256),amount(e.amount)]));
  check(budgets.every(b=>values.has(b.id)&&values.get(b.id)>=0),'Review the allocation amounts.');
+ const notes=entries.filter(entry=>entry.note!==undefined).map(entry=>({id:entry.id,note:allocationNote(entry.note)}));
  const total=[...values.values()].reduce((a,b)=>a+b,0);
  const income=(await q("SELECT ("+personalIncomeSQL+") total",period.start,user).first()).total;
  check(income===total,'Allocate exactly your personal income for this month.');
@@ -94,9 +106,10 @@ export async function api(req,env,user,email=''){
  const records="SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount') FROM json_each(?) WHERE ("+personalIncomeSQL+")=?";
  const changes=await db.batch([
   q("INSERT INTO limits_by_cycle(budget_id,start,amount) "+records+" ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",period.start,amounts(personal),period.start,user,income),
-  q("INSERT INTO shared_contributions(budget_id,start,amount,owner) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount'),? FROM json_each(?) WHERE ("+personalIncomeSQL+")=? ON CONFLICT(budget_id,start,owner) DO UPDATE SET amount=excluded.amount",period.start,user,amounts(shared),period.start,user,income)
+  q("INSERT INTO shared_contributions(budget_id,start,amount,owner) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount'),? FROM json_each(?) WHERE ("+personalIncomeSQL+")=? ON CONFLICT(budget_id,start,owner) DO UPDATE SET amount=excluded.amount",period.start,user,amounts(shared),period.start,user,income),
+  q("INSERT INTO allocation_notes(owner,start,budget_id,note) SELECT ?,?,json_extract(value,'$.id'),json_extract(value,'$.note') FROM json_each(?) WHERE ("+personalIncomeSQL+")=? ON CONFLICT(owner,start,budget_id) DO UPDATE SET note=excluded.note",user,period.start,JSON.stringify(notes),period.start,user,income)
  ]);
- check(changes.every((change,index)=>(change.meta?.changes??change.rowsAffected)===[personal.length,shared.length][index]),'Income changed. Refresh and review the plan.');
+ check(changes.every((change,index)=>(change.meta?.changes??change.rowsAffected)===[personal.length,shared.length,notes.length][index]),'Income changed. Refresh and review the plan.');
  }else if(action==='budget-order'){
  const scope=string(x.scope);
  check(['personal','shared'].includes(scope),'Choose a pocket group.');

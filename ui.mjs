@@ -51,7 +51,9 @@ function client(installNumbers){
     const remaining=available(b)-cost;
     const usage=(amountsHidden?0:Math.min(100,Math.max(0,100*cost/Math.max(1,available(b)))));
     const bar=editable?'':'<div class="bar"><i style="width:'+usage+'%"></i></div>';
-    const actions=editable?'<div class="sectionbuttons">'+btn('budget','Edit pocket','smallbtn',b.id)+match+'</div>':'';
+    const actions=editable?(b.allocation_note?'<p class="bartext allocation-note">'+safe(b.allocation_note)+'</p>':'')+
+      '<div class="sectionbuttons">'+btn('budget','Edit pocket','smallbtn',b.id)+
+      btn('allocation-note',b.allocation_note?'Edit allocation note':'Add allocation note','smallbtn',b.id)+match+'</div>':'';
     if(!editable)parts.push(safe(b.scope));
     parts.push(b.rollover?'Rolls over':'Resets each month');
     return '<details class="pocket-row'+(remaining<0?' warn':'')+'"><summary><span>'+safe(b.name)+'</span><b>'+fmt(remaining)+'</b></summary>'+
@@ -334,8 +336,15 @@ function client(installNumbers){
   }
   const field=(name,label,type='text',val='',attrs='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+safe(val)+'" '+attrs+' required></label>';
   const select=(name,label,options,val)=>'<label>'+label+'<select name="'+name+'" required>'+options.map(([k,v])=>'<option value="'+safe(k)+'" '+(String(k)===String(val)?'selected':'')+'>'+safe(v)+'</option>').join('')+'</select></label>';
-  function modal(title,fields,action,submit,extra={}){dialog.innerHTML=top(safe(title),btn('close',icon('close')+'<span class="sr">Close</span>','iconbtn'))+'<form class="fields">'+fields+'<div role="alert" class="msg"></div><button class="action" type="submit">'+safe(submit)+'</button></form>';installNumbers(dialog);dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();const form=e.target,button=form.querySelector('[type=submit]');button.disabled=true;let body=Object.fromEntries(new FormData(form));for(const k of ['limit_idr','amount','price','quantity','fx','residual'])if(k in body)body[k]=numeric(body[k]);if(action==='allocate'){
-     body.allocations=[...form.querySelectorAll('[data-budget]')].map(input=>({id:input.dataset.budget,amount:numeric(input.value)}));
+  function modal(title,fields,action,submit,extra={}){
+    const allocation=action==='allocate';
+    const submitButton='<div role="alert" class="msg"></div><button class="action" type="submit">'+safe(submit)+'</button>';
+    dialog.innerHTML=top(safe(title),btn('close',icon('close')+'<span class="sr">Close</span>','iconbtn'))+
+      (allocation?'<form class="fields allocation-form"><div class="fields allocation-inputs">'+fields+
+        '</div><div class="allocation-footer"><output aria-live="polite"></output>'+submitButton+'</div></form>':
+        '<form class="fields">'+fields+submitButton+'</form>');
+    installNumbers(dialog);dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();const form=e.target,button=form.querySelector('[type=submit]');button.disabled=true;let body=Object.fromEntries(new FormData(form));for(const k of ['limit_idr','amount','price','quantity','fx','residual'])if(k in body)body[k]=numeric(body[k]);if(action==='allocate'){
+     body.allocations=[...form.querySelectorAll('[data-budget]')].map(input=>({id:input.dataset.budget,amount:numeric(input.value),note:input.closest('.allocation-entry').querySelector('[name=allocation_note]').value}));
     }
     Object.assign(body,typeof extra==='function'?extra(form):extra);form.dataset.requestId||=crypto.randomUUID();body.request_id=form.dataset.requestId;try{const r=await fetch('/api/'+action+query(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok){let msg='Save failed ('+r.status+').';try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}dialog.close();await refresh()}catch(err){form.querySelector('.msg').textContent=err.message;button.disabled=false}};if(!dialog.open)dialog.showModal()}
   function openMailRelays(){
@@ -490,17 +499,26 @@ function client(installNumbers){
         field('amount','Amount (IDR)','number',entry?.amount,'min="1" step="1"'),cmd,'Save income',entry?{id}:{});
       return;
     }
+    if(cmd==='allocation-note'){
+      const pocket=getBudget(id);
+      if(!pocket)return;
+      modal('Allocation note for '+pocket.name,'<label>Note (optional)<textarea name="note" maxlength="500">'+
+        safe(pocket.allocation_note)+'</textarea></label>','allocation-note','Save note',{budget_id:id});
+      return;
+    }
     if(cmd==='allocate'||cmd==='copy'){
       const copying=cmd==='copy';
       const total=personalIncome();
       const fields=['personal','shared'].map(scope=>'<h3>'+(scope==='personal'?'Personal pockets':'My contributions to shared pockets')+'</h3>'+
         data.budgets.filter(b=>b.scope===scope).map(b=>{
           const previous=data.previousBudgets.find(p=>p.id===b.id);
-          return field('allocation',safe(b.name),'number',copying?(previous?.my_allocation||0):b.my_allocation,
-            'min="0" step="1" data-budget="'+safe(b.id)+'"');
+          return '<div class="allocation-entry">'+field('allocation',safe(b.name),'number',copying?(previous?.my_allocation||0):b.my_allocation,
+            'min="0" step="1" data-budget="'+safe(b.id)+'"')+
+            '<label>Note (optional)<textarea rows="1" name="allocation_note" aria-label="'+safe(b.name)+' allocation note" maxlength="500">'+
+            safe(b.allocation_note)+'</textarea></label></div>';
         }).join('')).join('');
       modal(copying?'Copy previous allocations':'Allocate personal income','<p>Personal income '+fmt(total)+'</p>'+
-        fields+'<output aria-live="polite"></output>','allocate','Apply allocations',{copy:copying});
+        fields,'allocate','Apply allocations',{copy:copying});
       const form=dialog.querySelector('form');
       function validate(){
         const left=total-sum([...form.querySelectorAll('[data-budget]')],input=>numeric(input.value));

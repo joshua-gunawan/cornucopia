@@ -30,20 +30,28 @@ function relaySettings(properties) {
   return {url: origin + '/api/mail-suggestion' + (route ? '/' + route : ''), secret, label, mailbox};
 }
 
-function extractPlainText(part) {
-  if (!part) return '';
-  if (part.mimeType === 'text/plain' && part.body?.data) {
-    // Gmail can omit padding or return wrapped Base64URL text.
-    const data = part.body.data.replace(/\s/g, '').replace(/=+$/, '');
-    if (!/^[\w-]+$/.test(data) || data.length % 4 === 1) return '';
-    const padded = data.padEnd(Math.ceil(data.length / 4) * 4, '=');
-    try {
-      return Utilities.newBlob(Utilities.base64DecodeWebSafe(padded)).getDataAsString('UTF-8').trim();
-    } catch {
-      // Let the caller use the Gmail snippet if no readable plain text remains.
+function decodeBody(data) {
+  try {
+    if (typeof data === 'string') {
+      // Gmail can omit padding or return wrapped Base64URL text.
+      const encoded = data.replace(/\s/g, '').replace(/=+$/, '');
+      if (!/^[\w-]+$/.test(encoded) || encoded.length % 4 === 1) return '';
+      data = Utilities.base64DecodeWebSafe(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '='));
+    } else if (ArrayBuffer.isView(data) && 'length' in data) {
+      data = Array.from(data);
+    } else if (!Array.isArray(data)) {
       return '';
     }
+    return Utilities.newBlob(data).getDataAsString('UTF-8').trim();
+  } catch {
+    // The relay falls back to the Gmail snippet if no readable plain text remains.
+    return '';
   }
+}
+
+function extractPlainText(part) {
+  if (!part) return '';
+  if (part.mimeType === 'text/plain') return decodeBody(part.body?.data);
   return (part.parts || []).map(extractPlainText).filter(Boolean).join('\n');
 }
 

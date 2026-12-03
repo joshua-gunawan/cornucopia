@@ -34,7 +34,7 @@ export async function importCsv(db,{csv,start,source,resolveOwner,apply=false,ex
    check(r.description,label+'enter a description.');
    if(r.action==='income')check(['Salary','Bonus / THR','Others'].includes(r.proposed_L1),label+'choose a valid income type.');
    if(r.action==='expense')check(validDate(r.date)&&r.proposed_L1,label+'enter a valid transaction date and category.');
-   if(r.action!=='income')check(r.pocket,label+'choose a pocket.');
+   if(r.action==='allocation'||(r.action==='expense'&&r.scope==='shared'))check(r.pocket,label+'choose a pocket.');
    return true;
  });
  const tx=await db.transaction(apply?'write':'read');
@@ -55,6 +55,8 @@ export async function importCsv(db,{csv,start,source,resolveOwner,apply=false,ex
      if(past.has(id)){check(past.get(id)===signature,'Previously imported row '+r.source_row+' has changed. Review the existing entry.');continue}
      if(r.action==='income'){
        add('INSERT INTO income_entries(id,owner,scope,start,name,amount,income_type) VALUES(?,?,?,?,?,?,?)',id,owner,r.scope,start,r.description,amount,r.proposed_L1);
+     }else if(r.action==='expense'&&!r.pocket){
+       add('INSERT INTO expenses(id,owner,budget_id,amount,category,note,day) VALUES(?,?,NULL,?,?,?,?)',id,owner,amount,r.proposed_L1,r.description,r.date);
      }else{
        const matches=pockets.filter(b=>b.scope===r.scope&&b.name.toLowerCase()===r.pocket.toLowerCase());
        check(matches.length===1,'Row '+r.source_row+': choose one existing '+r.scope+' pocket named '+r.pocket+' (create or rename it in Budgets first).');
@@ -78,4 +80,54 @@ export async function importCsv(db,{csv,start,source,resolveOwner,apply=false,ex
    } else await tx.rollback();
    return {start,end,entries,totals,fingerprint,approved:approved.length,skipped:rows.length-approved.length,duplicates:approved.length-entries.length};
  } finally { tx.close(); }
+}
+
+export async function importAssetCsv(db,{csv,owner,apply=false,expected}){
+ let rows;
+ try{rows=parse(csv,{bom:true,columns:true,trim:true,skip_empty_lines:true})}
+ catch{throw new ImportError('Use a valid asset CSV file.')}
+ const columns=['date','name','platform','kind','classification','amount_idr'];
+ check(rows.length&&columns.every(key=>Object.hasOwn(rows[0],key)),
+   'Asset CSV columns must include '+columns.join(', ')+'.');
+ const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
+ const keys=new Set();
+ for(const [index,row] of rows.entries()){
+   const label='Row '+(index+2)+'. ';
+   check(validDate(row.date)&&row.date<=today,label+'Choose a valid snapshot date through today.');
+   check([row.name,row.platform,row.kind].every(v=>v&&v.length<=160),label+'Enter a holding, platform, and asset class.');
+   check(['current','non-current'].includes(row.classification),label+'Choose current or non-current.');
+   check(/^\d+$/.test(row.amount_idr)&&Number.isSafeInteger(+row.amount_idr),label+'Enter a nonnegative whole-rupiah value.');
+   const key=JSON.stringify([row.name,row.platform,row.date]);
+   check(!keys.has(key),label+'This holding already has a snapshot for that date in the CSV.');
+   keys.add(key);
+ }
+ const tx=await db.transaction(apply?'write':'read');
+ try{
+   const dates=rows.map(r=>r.date).sort();
+   const existing=(await tx.execute({
+     sql:'SELECT * FROM assets WHERE owner=? AND day BETWEEN ? AND ?',args:[owner,dates[0],dates.at(-1)]
+   })).rows;
+   const saved=new Map(existing.map(r=>[JSON.stringify([r.name,r.platform,r.day]),r]));
+   const entries=[],statements=[];
+   for(const row of rows){
+     const key=JSON.stringify([row.name,row.platform,row.date]);
+     const amount=Number(row.amount_idr);
+     const match=saved.get(key);
+     if(match){
+       check(match.kind===row.kind&&match.classification===row.classification&&Number(match.quantity)*Number(match.price)*Number(match.fx)===amount,
+         'An existing snapshot differs for '+row.name+' on '+row.date+'. Review that holding before importing.');
+       continue;
+     }
+     entries.push({action:'asset',description:row.name,pocket:row.platform,scope:row.classification,date:row.date,amount});
+     statements.push({sql:'INSERT INTO assets(id,owner,name,platform,kind,classification,currency,quantity,price,fx,day) VALUES(?,?,?,?,?,?,\'IDR\',1,?,1,?)',
+       args:['asset-csv-'+digest(owner,key),owner,row.name,row.platform,row.kind,row.classification,amount,row.date]});
+   }
+   const fingerprint=digest(owner,csv,statements);
+   if(apply){
+     check(fingerprint===expected,'The asset import changed. Preview the file again.');
+     if(statements.length)await tx.batch(statements);
+     await tx.commit();
+   }else await tx.rollback();
+   return {entries,fingerprint,duplicates:rows.length-entries.length,skipped:0,start:dates[0],end:dates.at(-1)};
+ }finally{tx.close()}
 }

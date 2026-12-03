@@ -3,7 +3,7 @@ import cookies from 'cookie-parser';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DB, client, migrate } from './database.js';
-import { importCsv, ImportError } from './csv-import.mjs';
+import { importAssetCsv, importCsv, ImportError } from './csv-import.mjs';
 import { parseBankAlert } from './mail-suggestions.mjs';
 import { api } from './api.mjs';
 import { shell } from './ui.mjs';
@@ -109,10 +109,11 @@ app.post('/api/csv-import',async(req,res)=>{
     return res.status(400).json({error:'Choose a reviewed CSV and preview it before importing.'});
   }
   try {
-    const result=await importCsv(client,{
-      csv:input.csv,start:input.start,apply:input.mode==='apply',expected:input.fingerprint,
-      resolveOwner:()=>res.locals.session.subject,
-    });
+    const owner=res.locals.session.subject;
+    const options={csv:input.csv,apply:input.mode==='apply',expected:input.fingerprint};
+    const result=input.kind==='assets'
+      ?await importAssetCsv(client,{...options,owner})
+      :await importCsv(client,{...options,start:input.start,resolveOwner:()=>owner});
     res.json(result);
   } catch(error) {
     if(error instanceof ImportError)return res.status(400).json({error:error.message});

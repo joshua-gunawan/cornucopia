@@ -1,6 +1,6 @@
 import {installNumbers} from './numbers.mjs';
 function client(installNumbers){
-  const icons={eye:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',eyeOff:'M3 3l18 18 M9 6.4A12 12 0 0 1 12 6c6.4 0 10 6 10 6a16 16 0 0 1-3 3.4 M6.1 7.9A17 17 0 0 0 2 12s3.6 6 10 6a11 11 0 0 0 4.1-.8',home:'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',budgets:'M3 7h18v13H3z M4 7V5l13-2v4 M16 12h5v4h-5z',expenses:'M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2z M8 9h8 M8 13h6',assets:'M3 19h18 M5 15l5-6 4 3 6-8 M15 4h5v5',inbox:'M3 13l3-8h12l3 8v6H3z M3 13h5l2 3h4l2-3h5',user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2',shared:'M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M3 19a7 7 0 0 1 14 0 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5',plus:'M12 5v14 M5 12h14',edit:'M4 16l-1 5 5-1 13-13-4-4z M14 6l4 4',close:'M6 6l12 12 M18 6L6 18',leaf:'M5 19C2 9 10 3 21 3c0 12-6 18-14 16 M4 21l12-12'};
+  const icons={previous:'m15 6-6 6 6 6',next:'m9 6 6 6-6 6',eye:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',eyeOff:'M3 3l18 18 M9 6.4A12 12 0 0 1 12 6c6.4 0 10 6 10 6a16 16 0 0 1-3 3.4 M6.1 7.9A17 17 0 0 0 2 12s3.6 6 10 6a11 11 0 0 0 4.1-.8',home:'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',budgets:'M3 7h18v13H3z M4 7V5l13-2v4 M16 12h5v4h-5z',expenses:'M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2z M8 9h8 M8 13h6',assets:'M3 19h18 M5 15l5-6 4 3 6-8 M15 4h5v5',inbox:'M3 13l3-8h12l3 8v6H3z M3 13h5l2 3h4l2-3h5',user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2',shared:'M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M3 19a7 7 0 0 1 14 0 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5',plus:'M12 5v14 M5 12h14',edit:'M4 16l-1 5 5-1 13-13-4-4z M14 6l4 4',close:'M6 6l12 12 M18 6L6 18',leaf:'M5 19C2 9 10 3 21 3c0 12-6 18-14 16 M4 21l12-12'};
   const icon=(key)=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[key]+'"/></svg>';
   const tabs={home:'Overview',budgets:'Budgets',expenses:'Expenses',assets:'Assets',inbox:'Suggestions'};
   const root=document.querySelector('#app'), dialog=document.querySelector('dialog');
@@ -231,7 +231,7 @@ function client(installNumbers){
       return items.length?'<section class="holding-group"><h3>'+label+'</h3>'+items.map(holding).join('')+'</section>':'';
     }).join('');
     const summary=['current','non-current'].map((c,i)=>metric(i?'Non-current assets':'Current assets',compactMoney(sum(latest.filter(x=>x.classification===c),x=>valueOn(x,day))),i?'budgets':'assets',!!i)).join('');
-    return '<div class="stats">'+summary+'</div><div class="stack"><div class="grid">'+monthlyAssetSummary(rows,latest)+card(top('Trailing 12 months')+assetChart(rows,day))+'</div>'+card(top('Holdings',btn('export-assets','Export CSV','smallbtn'))+btn('asset','Add holding','btn')+(grouped||empty('Add a holding and platform to start your snapshots.')))+'</div>';
+    return '<div class="stats">'+summary+'</div><div class="stack"><div class="grid">'+monthlyAssetSummary(rows,latest)+card(top('Trailing 12 months')+assetChart(rows,day))+'</div>'+card(top('Holdings','<div class="sectionbuttons">'+btn('import-assets','Import CSV','smallbtn')+btn('export-assets','Export CSV','smallbtn')+'</div>')+btn('asset','Add holding','btn')+(grouped||empty('Add a holding and platform to start your snapshots.')))+'</div>';
   }
   function inbox(){
     if(!data.cycle.isCurrent){
@@ -242,27 +242,60 @@ function client(installNumbers){
     return card(top('For your review','<a class="smallbtn" href="/imports">Import alerts</a>')+
       (drafts||empty('No pending suggestions. Imported transaction alerts appear here for review.')));
   }
+  const monthLabel=(date,options)=>date.toLocaleDateString('en-GB',{timeZone:'UTC',...options});
+  const monthKey=date=>date.toISOString().slice(0,10);
+  const currentMonthKey=()=>monthKey(new Date(Date.UTC(
+    Number(data.cycle.current.slice(0,4)),Number(data.cycle.current.slice(5,7)),1)));
   function monthBar(){
-    if(!data)return '';
-    const label=new Date(data.cycle.end+'T12:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});
-    return '<button type="button" class="month-trigger" data-cmd="month" aria-haspopup="dialog" aria-label="Change budget month, '+label+'">'+label+'<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    const active=selected||data?.cycle.end.slice(0,7)+'-01';
+    if(!selected&&!data)return '';
+    const label=monthLabel(new Date(active+'T12:00Z'),{month:'short',year:'numeric'});
+    const arrow=(cmd,direction)=>'<button class="iconbtn month-arrow" type="button" data-cmd="'+cmd+'" aria-label="'+direction+' month">'+icon(cmd)+'</button>';
+    return '<div class="month-nav" role="group" aria-label="Budget month">'+arrow('previous','Previous')+
+      '<button type="button" class="month-trigger" data-cmd="month" aria-haspopup="dialog" aria-label="Choose budget month, '+label+'">'+label+'</button>'+
+      arrow('next','Next')+'</div>';
+  }
+  function stepMonth(offset){
+    if(!data&&!selected)return;
+    const active=new Date((selected||data.cycle.end.slice(0,7)+'-01')+'T12:00Z');
+    active.setUTCMonth(active.getUTCMonth()+offset);
+    switchMonth(monthKey(active));
+    root.querySelector('[data-cmd="'+(offset<0?'previous':'next')+'"]')?.focus({preventScroll:true});
   }
   function chooseMonth(){
-    const active=data.cycle.end.slice(0,7);
-    const currentEnd=new Date(data.cycle.current+'T12:00:00Z');
-    currentEnd.setUTCMonth(currentEnd.getUTCMonth()+1,1);
-    const current=currentEnd.toISOString().slice(0,7);
+    if(!data)return;
+    const active=data.cycle.end.slice(0,7)+'-01';
+    let year=Number(active.slice(0,4));
     dialog.setAttribute('aria-label','Choose budget month');
-    dialog.innerHTML='<form class="fields"><h2>Choose budget month</h2><label>Budget month<input id="month" type="month" required value="'+active+'"></label><div class="month-actions"><button type="button" class="smallbtn" data-this-month>Current month</button><button type="button" class="btn" data-cmd="close">Cancel</button><button class="action" type="submit">Apply</button></div></form>';
-    const input=dialog.querySelector('#month');
-    dialog.querySelector('[data-this-month]').onclick=()=>{input.value=current};
-    dialog.querySelector('form').onsubmit=e=>{
-      e.preventDefault();
-      const next=input.value;
+    dialog.innerHTML=top('Choose budget month',btn('close','Close','smallbtn'))+
+      '<div class="month-year spread"><button type="button" class="iconbtn" aria-label="Previous year">'+icon('previous')+'</button>'+
+      '<strong aria-live="polite"></strong><button type="button" class="iconbtn" aria-label="Next year">'+icon('next')+'</button></div>'+
+      '<div class="month-grid"></div><div class="month-actions"><button type="button" class="smallbtn">Current month</button></div>';
+    const yearRow=dialog.querySelector('.month-year'), grid=dialog.querySelector('.month-grid');
+    function selectMonth(key){
       dialog.close();
-      if(next!==active)switchMonth(next===current?'':next+'-01');
-    };
+      if(key!==active)switchMonth(key===currentMonthKey()?'':key);
+    }
+    function renderMonths(){
+      yearRow.querySelector('strong').textContent=year;
+      grid.replaceChildren(...Array.from({length:12},(_,index)=>{
+        const date=new Date(Date.UTC(year,index,1));
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='btn';
+        button.textContent=monthLabel(date,{month:'short'});
+        const key=monthKey(date);
+        button.setAttribute('aria-label',monthLabel(date,{month:'long',year:'numeric'}));
+        if(key===active)button.setAttribute('aria-current','date');
+        button.onclick=()=>selectMonth(key);
+        return button;
+      }));
+    }
+    yearRow.firstElementChild.onclick=()=>{year--;renderMonths()};
+    yearRow.lastElementChild.onclick=()=>{year++;renderMonths()};
+    dialog.querySelector('.month-actions button').onclick=()=>selectMonth(currentMonthKey());
     dialog.addEventListener('close',()=>dialog.setAttribute('aria-label','Finance entry'),{once:true});
+    renderMonths();
     dialog.showModal();
   }
   function switchMonth(next){
@@ -289,7 +322,9 @@ function client(installNumbers){
       data=next;
       signInRequired=false;
       loadError='';
+      const focused=document.activeElement?.matches('.month-arrow')?document.activeElement.dataset.cmd:null;
       draw();
+      if(focused)root.querySelector('[data-cmd="'+focused+'"]')?.focus({preventScroll:true});
     }catch(e){
       if(seq!==loaded||signInRequired)return;
       loadError=e.message;
@@ -302,10 +337,10 @@ function client(installNumbers){
      body.allocations=[...form.querySelectorAll('[data-budget]')].map(input=>({id:input.dataset.budget,amount:numeric(input.value)}));
     }
     Object.assign(body,typeof extra==='function'?extra(form):extra);form.dataset.requestId||=crypto.randomUUID();body.request_id=form.dataset.requestId;try{const r=await fetch('/api/'+action+query(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok){let msg='Save failed ('+r.status+').';try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}dialog.close();await refresh()}catch(err){form.querySelector('.msg').textContent=err.message;button.disabled=false}};if(!dialog.open)dialog.showModal()}
-  function openCsvImport(){
+  function openCsvImport(assets=false){
     const {start,end}=data.cycle;
-    dialog.innerHTML=top('Import CSV',btn('close','Close','smallbtn'))+
-      '<form class="fields"><p>Budget cycle '+pretty(start)+' – '+pretty(end)+' '+end.slice(0,4)+'</p>'+
+    dialog.innerHTML=top(assets?'Import asset snapshots':'Import CSV',btn('close','Close','smallbtn'))+
+      '<form class="fields">'+(assets?'<p>Snapshots use the dates in the CSV.</p>':'<p>Budget cycle '+pretty(start)+' – '+pretty(end)+' '+end.slice(0,4)+'</p>')+
       '<label>Reviewed CSV<input type="file" accept=".csv,text/csv" required></label>'+
       '<div class="msg" role="alert"></div><button class="btn" type="submit">Preview import</button></form>'+
       '<section aria-live="polite"></section>';
@@ -314,7 +349,7 @@ function client(installNumbers){
     const summary=dialog.querySelector('section');
     async function send(mode,csv,fingerprint){
       const res=await fetch('/api/csv-import',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({mode,csv,start,fingerprint})});
+        body:JSON.stringify({mode,csv,start,fingerprint,kind:assets?'assets':'budget'})});
       const result=await res.json().catch(()=>null);
       if(!res.ok||!result)throw Error(result?.error||'Import request failed ('+res.status+').');
       return result;
@@ -331,13 +366,13 @@ function client(installNumbers){
         const csv=await chosen.text();
         const result=await send('preview',csv);
         summary.innerHTML='<p>'+result.entries.length+' new · '+result.duplicates+' already imported · '+result.skipped+' skipped</p>'+
-          '<p>Income '+fmt(result.totals.income)+' · Allocations '+fmt(result.totals.allocation)+' · Expenses '+fmt(result.totals.expense)+'</p>';
+          (assets?'<p>'+safe(result.start)+' to '+safe(result.end)+'</p>':'<p>Income '+fmt(result.totals.income)+' · Allocations '+fmt(result.totals.allocation)+' · Expenses '+fmt(result.totals.expense)+'</p>');
         const outside=result.entries.filter(row=>row.action==='expense'&&(row.date<start||row.date>end)).length;
         if(outside)summary.insertAdjacentHTML('beforeend','<p>'+outside+' expenses fall outside this cycle and will appear under their transaction dates.</p>');
         if(!result.entries.length)return;
         summary.insertAdjacentHTML('beforeend','<details><summary>Review rows</summary>'+result.entries.map(row=>
           '<div class="row"><div><strong>'+safe(row.description)+'</strong><small>'+
-          safe([row.action,row.scope,row.pocket,row.action==='expense'?pretty(row.date):''].filter(Boolean).join(' · '))+'</small></div><strong>'+fmt(row.amount)+'</strong></div>'
+          safe([row.action,row.scope,row.pocket,row.date?pretty(row.date):''].filter(Boolean).join(' · '))+'</small></div><strong>'+fmt(row.amount)+'</strong></div>'
         ).join('')+'</details><div class="sectionbuttons"><button type="button" class="action">Confirm import</button></div>');
         const confirm=summary.querySelector('button');
         confirm.onclick=async()=>{
@@ -360,7 +395,7 @@ function client(installNumbers){
   const scopeList=[['personal','Personal'],['shared','Shared']];
   const classes=assetGroups.flatMap(g=>g[1]);
   function open(cmd,id){
-    if(cmd==='import-csv'){openCsvImport();return}
+    if(cmd==='import-csv'||cmd==='import-assets'){openCsvImport(cmd==='import-assets');return}
     const today=data.cycle.asOf;
     if(data.cycle.start>data.cycle.today&&['expense','asset','snapshot','valuation'].includes(cmd)){modal('Future cycle','<p>Record actual transactions and valuations once this cycle begins.</p>','', 'Close');dialog.querySelector('form').onsubmit=e=>{e.preventDefault();dialog.close()};return}
     if(cmd==='reorder'){reorderScope=reorderScope===id?'':id;draw();return}
@@ -479,7 +514,7 @@ function client(installNumbers){
 
   }
   function csv(kind){const rows=kind==='assets'?data.assets:data.expenses.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase()).filter(x=>!category||x.category===category).map(x=>({...x,budget:getBudget(x.budget_id)?.name,scope:getBudget(x.budget_id)?.scope}));const keys=kind==='assets'?['day','name','platform','kind','classification','currency','quantity','price','fx','dep_end','residual']:['day','note','category','budget','scope','amount'];const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const blob=new Blob(['\ufeff'+[keys,...rows.map(r=>keys.map(k=>r[k]))].map(a=>a.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cornucopia-'+kind+'-'+data.cycle.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-  document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(!el)return;const cmd=el.dataset.cmd,id=el.dataset.id;if(cmd==='current-inbox'){switchMonth('');return}if(cmd==='month'){chooseMonth();return}if(cmd in tabs){tab=cmd;location.hash=cmd;category='';draw();return}if(cmd==='toggle-amounts'){
+  document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(!el)return;const cmd=el.dataset.cmd,id=el.dataset.id;if(cmd==='current-inbox'){switchMonth('');return}if(cmd==='month'){chooseMonth();return}if(cmd==='previous'||cmd==='next'){stepMonth(cmd==='previous'?-1:1);return}if(cmd in tabs){tab=cmd;location.hash=cmd;category='';draw();return}if(cmd==='toggle-amounts'){
     const expanded=[...root.querySelectorAll('details')].map(el=>el.open);
     amountsHidden=!amountsHidden;
     try{localStorage.setItem('cornucopia:hide-amounts',String(amountsHidden))}catch{}

@@ -100,7 +100,7 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .expense-row>strong{white-space:nowrap}
 .fields label[hidden]{display:none}
 .overview-top{margin-bottom:var(--s6)}
-.hero.allowance{padding:var(--s4);margin:0;align-self:start}
+.hero.allowance{padding:var(--s4);margin:0}
 .allowance .big{font-size:clamp(1.5rem,4vw,2rem)}
 .allowance .herofoot{margin-top:var(--s2)}
 .week-chart{list-style:none;padding:0;margin:var(--s4) 0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s2);text-align:center}
@@ -136,4 +136,21 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 }
 @media(pointer:coarse){
  html:has(#app){overscroll-behavior-y:none}
+}
+
+.month-nav{display:flex;align-items:center;border:1px solid var(--border);border-radius:var(--control);background:var(--surface);white-space:nowrap}
+.month-nav .month-trigger{border:0;justify-content:center;min-width:76px;padding:0 var(--s2)}
+.month-arrow,.month-year .iconbtn{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0}
+.month-year{margin-block:var(--s3)}
+.month-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2);margin-bottom:var(--s3)}
+.month-grid [aria-current]{background:var(--tint);border-color:var(--action)}
+@media(max-width:900px){.overview-top{align-items:start}}
+@media(max-width:680px){
+ .content>.dashboard-header{grid-template-areas:"brand privacy" "month month" "title action"}
+ .dashboard-header>.header-controls{display:contents}
+ .header-controls .amount-toggle{grid-area:privacy;justify-self:end}
+ .month-nav{grid-area:month;justify-self:start}
+}
+@media(min-width:420px) and (max-width:680px){
+ .content>.dashboard-header{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"brand month privacy" "title action action"}
 }

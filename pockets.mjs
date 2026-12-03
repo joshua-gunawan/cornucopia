@@ -13,7 +13,8 @@ months(id,start) AS (
 activity AS (
  SELECT m.id,m.start,
  COALESCE((SELECT amount FROM limits_by_cycle l WHERE l.budget_id=m.id AND
- (l.start=m.start OR (m.start<='2026-11-28' AND l.start<=m.start)) ORDER BY l.start DESC LIMIT 1),0) AS allocation,
+ (l.start=m.start OR (m.start<='2026-11-28' AND l.start<=m.start)) ORDER BY l.start DESC LIMIT 1),0)
+ + COALESCE((SELECT SUM(c.amount) FROM shared_contributions c WHERE c.budget_id=m.id AND c.start=m.start),0) AS allocation,
  COALESCE((SELECT rollover FROM pocket_rules r WHERE r.budget_id=m.id AND r.start<=m.start ORDER BY r.start DESC LIMIT 1),0) AS rollover,
  COALESCE((SELECT SUM(delta) FROM pocket_adjustments a WHERE a.budget_id=m.id AND a.day>=m.start AND a.day<date(m.start,'+1 month') AND a.day<=cutoff),0) AS adjustment,
  COALESCE((SELECT SUM(amount) FROM expenses e WHERE e.budget_id=m.id AND e.day>=m.start AND e.day<date(m.start,'+1 month') AND e.day<=cutoff),0) AS spent

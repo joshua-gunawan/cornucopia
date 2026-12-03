@@ -36,3 +36,14 @@ npm run import -- apply ../review.csv you@example.com dec-2026 2026-11-28
 ```
 
 Preview checks the target database and reports new totals without writing. Check personal/shared scope, pocket names, dates, totals, and manually entered transactions, then back up the database before apply. Approved rows commit together. Keep the same source ID and original row IDs on retries. Identical imported rows are skipped, changed imported rows raise an error, and existing funded pocket allocations are protected. Same-pocket allocations in one batch are summed. The importer cannot identify unrelated manual entries as duplicates.
+
+## Forwarded Gmail alerts
+
+The relay creates private suggestions. Confirming a suggestion in Cornucopia creates the expense. The forward-to inbox and Cornucopia owner are configured independently.
+
+1. Set `GMAIL_SUGGESTION_OWNER_EMAIL` in Production to Joshua's full Cornucopia sign-in address (the `joshuagnwn` account). Ensure it is in `ALLOWED_EMAILS` and has signed in to the stable database. Set `GMAIL_SUGGESTION_SECRET` to a random secret of at least 32 bytes, then deploy.
+2. In `joshuadanmarianna@gmail.com`, create a Gmail filter that applies the `Cornucopia-Bank-Alerts` label to the forwarded purchase notifications you want to process.
+3. Under that inbox account, create a Google Apps Script project. Copy [Code.gs](tools/gmail-relay/Code.gs) and [appsscript.json](tools/gmail-relay/appsscript.json) into it. Enable the manifest in Apps Script Project Settings if it is hidden. Set Script Properties `CORNUCOPIA_ORIGIN` to the production HTTPS origin without a trailing slash and `CORNUCOPIA_RELAY_SECRET` to the same secret.
+4. Run `installBankAlertRelay` once and grant Gmail read access. The script checks the forwarding inbox every 15 minutes from installation onward. To test, forward a sample alert with a rupiah amount after installation, confirm Gmail labeled it, and run `relayBankAlerts` manually. Check Suggestions in the current cycle while signed in as Joshua. The same Gmail message ID creates at most one draft.
+
+Alert amounts and merchant details are inferred from text, so review them before approval. Drafts use the Gmail receipt date in Jakarta time. Gmail alerts with no recognized rupiah amount or that look like verification messages are skipped. The relay reads only labeled messages through the Gmail API.

@@ -10,11 +10,6 @@ if ((process.env.VERCEL || process.env.VERCEL_ENV) && !/^(libsql|https):\/\//.te
 }
 export const client = createClient({url:databaseUrl || 'file:cornucopia.db', authToken});
 
-export const databaseLogContext = {
-  databaseSource: configuredDatabaseUrl ? 'DATABASE_URL' : tursoDatabaseUrl ? 'TURSO_DATABASE_URL' : 'local default',
-  databaseHost: URL.parse(databaseUrl || '')?.hostname || null,
-};
-
 export async function migrate() {
   let stage='opening migration transaction';
   const tx = await client.transaction('write').catch(error=>{
@@ -23,7 +18,7 @@ export async function migrate() {
   });
   try {
     await tx.execute('CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY)');
-    for (const name of ['0000_household','0001_income','0002_asset_depreciation','0003_expense_funding','0004_pocket_balances','0005_merge_misc','0006_shared_defaults']) {
+    for (const name of ['0000_household','0001_income','0002_asset_depreciation','0003_expense_funding','0004_pocket_balances','0005_merge_misc','0006_shared_defaults','0007_budget_plans']) {
       stage=name;
       if ((await tx.execute({sql:'SELECT name FROM migrations WHERE name=?', args:[name]})).rows.length) continue;
       const source = await readFile(new URL('./drizzle/'+name+'.sql',import.meta.url),'utf8');
@@ -32,6 +27,8 @@ export async function migrate() {
     }
     stage='sessions and commit';
     await tx.execute('CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, subject TEXT NOT NULL, email TEXT NOT NULL, expires INTEGER NOT NULL)');
+    await tx.execute('CREATE TABLE IF NOT EXISTS google_accounts(email TEXT PRIMARY KEY, subject TEXT NOT NULL)');
+    await tx.execute('INSERT OR IGNORE INTO google_accounts SELECT email,MIN(subject) FROM sessions GROUP BY email HAVING COUNT(DISTINCT subject)=1');
     await tx.commit();
   } catch(error){
     console.error('Database initialization failed',stage,error.code||error.name);

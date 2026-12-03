@@ -1,9 +1,10 @@
 import express from 'express';
 import cookies from 'cookie-parser';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { DB, client, databaseLogContext, migrate } from './database.js';
+import { DB, client, migrate } from './database.js';
 import { importCsv, ImportError } from './csv-import.mjs';
+import { parseBankAlert } from './mail-suggestions.mjs';
 import { api } from './api.mjs';
 import { shell } from './ui.mjs';
 import { importPage } from './imports.mjs';
@@ -37,13 +38,6 @@ const file=name=>fileURLToPath(new URL(name,import.meta.url));
 let ready;
 app.use(cookies(),express.text({type:'application/json',limit:'1mb'}));
 app.use(async(req,res,next)=>{
-  if (req.method === 'GET' && req.path === '/api/state' && (process.env.VERCEL || process.env.VERCEL_ENV)) {
-    res.once('finish', () => console.info('cornucopia api/state database', JSON.stringify({
-      ...databaseLogContext,
-      environment: process.env.VERCEL_ENV,
-      status: res.statusCode,
-    })));
-  }
   res.set('Cache-Control','private, no-store');
   ready ||= migrate().catch(e=>{ready=undefined;throw e});
   await ready;
@@ -67,8 +61,33 @@ app.get('/auth/callback',async(req,res)=>{
   const {sub,email,email_verified}=await profile.json();
   if(!sub || email_verified!==true || !allow.has(email?.toLowerCase())) return res.status(403).send('This Google account is not invited.');
   const key=token(), maxAge=90*86400000;
-  await client.batch([{sql:'DELETE FROM sessions WHERE expires<=?',args:[Date.now()]},{sql:'INSERT INTO sessions VALUES (?,?,?,?)',args:[hash(key),sub,email.toLowerCase(),Date.now()+maxAge]}],'write');
+  await client.batch([
+    {sql:'DELETE FROM sessions WHERE expires<=?',args:[Date.now()]},
+    {sql:'INSERT INTO sessions VALUES (?,?,?,?)',args:[hash(key),sub,email.toLowerCase(),Date.now()+maxAge]},
+    {sql:'INSERT INTO google_accounts VALUES (?,?) ON CONFLICT(email) DO UPDATE SET subject=excluded.subject',args:[email.toLowerCase(),sub]},
+  ],'write');
   res.cookie(prefix+'session',key,{...cookie,maxAge}).redirect('/');
+});
+app.post('/api/mail-suggestion',async(req,res)=>{
+  const secret=process.env.GMAIL_SUGGESTION_SECRET?.trim();
+  const email=process.env.GMAIL_SUGGESTION_OWNER_EMAIL?.trim().toLowerCase();
+  if(!secret||!email||!allow.has(email))return res.sendStatus(503);
+  const supplied=req.get('authorization')||'';
+  if(!timingSafeEqual(Buffer.from(hash(supplied),'hex'),Buffer.from(hash('Bearer '+secret),'hex')))return res.sendStatus(401);
+  let input;
+  try { input=JSON.parse(req.body); } catch { return res.sendStatus(400); }
+  if(typeof input?.id!=='string'||! /^[a-z0-9_-]{1,128}$/i.test(input.id)||
+    typeof input.text!=='string'||input.text.length>100000||
+    !Number.isSafeInteger(input.receivedAt)||input.receivedAt<=0||input.receivedAt>Date.now()+60000)return res.sendStatus(400);
+  const draft=parseBankAlert(input.text);
+  if(!draft)return res.sendStatus(422);
+  const account=(await client.execute({sql:'SELECT subject FROM google_accounts WHERE email=?',args:[email]})).rows[0];
+  if(!account)return res.status(409).json({error:'The configured owner must sign in to Cornucopia once.'});
+  const day=new Date(input.receivedAt+7*3600000).toISOString().slice(0,10);
+  const id='gmail-'+hash(account.subject+':'+input.id);
+  const result=await client.execute({sql:'INSERT OR IGNORE INTO suggestions(id,owner,note,amount,day) VALUES(?,?,?,?,?)',
+    args:[id,account.subject,draft.note,draft.amount,day]});
+  res.json({created:result.rowsAffected===1});
 });
 app.use(async(req,res,next)=>{
   const key=req.cookies[prefix+'session'];

@@ -25,21 +25,38 @@ export async function api(req,env,user,email=''){
  // Retain the historical carry-forward behavior through the rollout cycle.
  const limitSQL="COALESCE((SELECT amount FROM limits_by_cycle WHERE budget_id=b.id AND (start=? OR (?<='2026-11-28' AND start<=?)) ORDER BY start DESC LIMIT 1),0)";
  const limitsFor=(start)=>rows("SELECT b.id,b.name,b.scope,"+limitSQL+" limit_idr FROM budgets b WHERE (owner=? OR scope='shared') ORDER BY name",start,start,start,user);
+ const ownContributionSQL="COALESCE((SELECT amount FROM shared_contributions WHERE budget_id=b.id AND start=? AND owner=?),0)";
+ const personalIncomeSQL="SELECT COALESCE(SUM(amount),0) FROM income_entries WHERE scope='personal' AND start=? AND owner=?";
  const personalId='daily-'+user;
  if(req.method==='GET' && action==='state'){
  await q("INSERT OR IGNORE INTO budgets VALUES(?,?,?,'personal')",personalId,user,'Daily Expense').run();
  // Keep existing default IDs stable when the display order changes.
  const defaults={4:'Transport',5:'Others',9:'Hangout',10:'Wants'};
  await q("INSERT OR IGNORE INTO budgets(id,owner,name,scope) SELECT 'default-'||?||'-'||j.key,?,j.value,'personal' FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM budgets WHERE owner=? AND scope='personal' AND lower(trim(name))=lower(j.value))",user,user,JSON.stringify(defaults),user).run();
- const [budgets,previousBudgets,allExpenses,assets,suggestions,incomes]=await Promise.all([
+ const [budgets,previousBudgets,allExpenses,assets,suggestions,incomes,contributions,orderRows]=await Promise.all([
  rows(pocketLedger+"SELECT * FROM selected ORDER BY name",period.start,asOf,user), limitsFor(period.previous),
  rows("SELECT e.id,e.budget_id,e.amount,e.category,e.note,e.day,e.owner=? AS mine FROM expenses e LEFT JOIN budgets b ON b.id=e.budget_id WHERE (b.owner=? OR b.scope='shared' OR (e.budget_id IS NULL AND e.owner=?)) AND day BETWEEN ? AND ? ORDER BY day DESC,e.rowid DESC",user,user,user,period.previous,period.end),
  rows("SELECT id,name,platform,kind,classification,currency,quantity,price,fx,day,dep_end,residual FROM assets WHERE owner=? AND day<=? ORDER BY day DESC,rowid DESC",user,asOf),
  isCurrent?rows("SELECT id,note,amount,day FROM suggestions WHERE owner=? AND status='pending' ORDER BY day DESC",user):[],
- rows("SELECT id,name,amount,scope,income_type FROM income_entries WHERE start=? AND "+visible+" ORDER BY rowid",period.start,user)]);
+ rows("SELECT id,name,amount,scope,income_type,owner=? AS mine FROM income_entries WHERE start=? AND "+visible+" ORDER BY rowid",user,period.start,user),
+ rows("SELECT b.id,"+limitSQL+" AS base,"+ownContributionSQL+" AS current,"+ownContributionSQL+" AS previous FROM budgets b WHERE scope='shared'",period.start,period.start,period.start,period.start,user,period.previous,user),
+ rows("SELECT scope,pockets FROM budget_order WHERE owner=?",user)]);
  const order=['Daily Expense','Wants','Hangout','Groceries','Gifts','Car Expense','Self-care / Fashion','Rent','Transport','Utilities','Others','Laundry'].map(name=>name.toLowerCase());
  const rank=name=>{const position=order.indexOf(name.toLowerCase());return position<0?order.length:position};
  budgets.sort((a,b)=>rank(a.name)-rank(b.name)||a.name.localeCompare(b.name));
+ for(const {scope,pockets} of orderRows){
+  const positions=new Map(JSON.parse(pockets).map((id,index)=>[id,index]));
+  const ordered=budgets.filter(b=>b.scope===scope).sort((a,b)=>(positions.get(a.id)??Infinity)-(positions.get(b.id)??Infinity));
+  let index=0;
+  for(let i=0;i<budgets.length;i++)if(budgets[i].scope===scope)budgets[i]=ordered[index++];
+ }
+ const contributionsById=new Map(contributions.map(c=>[c.id,c]));
+ for(const b of budgets){
+  const contribution=contributionsById.get(b.id);
+  b.my_allocation=contribution?.current??b.limit_idr;
+  b.base_limit=contribution?.base??b.limit_idr;
+ }
+ for(const b of previousBudgets)b.my_allocation=b.scope==='shared'?contributionsById.get(b.id)?.previous||0:b.limit_idr;
  return response({me:{name:email?.split('@')[0]||'Member'},budgets,expenses:allExpenses.filter(e=>e.day>=period.start),previousExpenses:allExpenses.filter(e=>e.day<period.start),assets,suggestions,previousBudgets,incomes,cycle:{...period,today,asOf,current,isCurrent}});
  }
  if(req.method!=='POST')return response({error:'Unknown route'},404);
@@ -48,29 +65,45 @@ export async function api(req,env,user,email=''){
  const x=await req.json(), id=string(x.id||x.request_id||crypto.randomUUID(),256);
  const budget=async(id)=>{const row=await q("SELECT * FROM budgets WHERE id=? AND "+visible,string(id,256),user).first();check(row,'Choose an available budget.');return row};
  if(['approve','dismiss','suggestion','quick-add'].includes(action))check(isCurrent,'Suggestions are only available in the current month.');
- if(action==='income'){
- const scope=string(x.scope);check(['personal','shared'].includes(scope),'Choose personal or shared income.');
+ if(action==='income'||action==='edit-income'){
  const n=amount(x.amount);check(n>0,'Income must be positive.');
  const type=x.income_type??null;
  check(type===null||['Salary','Bonus / THR','Others'].includes(type),'Choose an income type.');
  const notes=type?String(x.notes??'').trim():string(x.name);
  check(notes.length<=500,'Keep notes under 501 characters.');
- await q("INSERT OR IGNORE INTO income_entries(id,owner,scope,start,name,amount,income_type) VALUES(?,?,?,?,?,?,?)",id,user,scope,period.start,notes,n,type).run();
+ if(action==='edit-income'){
+  const updated=await q("UPDATE income_entries SET name=?,amount=?,income_type=? WHERE id=? AND owner=? AND start=?",notes,n,type,id,user,period.start).run();
+  check(updated.meta.changes,'Choose your own income entry from this cycle.');
+ }else{
+  check(x.scope===undefined||x.scope==='personal','Record new income under Personal.');
+  await q("INSERT OR IGNORE INTO income_entries(id,owner,scope,start,name,amount,income_type) VALUES(?,?,'personal',?,?,?,?)",id,user,period.start,notes,n,type).run();
+ }
  }else if(action==='allocate'){
- const scope=string(x.scope);check(['personal','shared'].includes(scope),'Choose an allocation type.');
  if(x.copy)check(period.start>=current,'Copy is available for current and future months.');
- const budgets=(await limitsFor(period.start)).filter(b=>b.scope===scope);
+ const budgets=await limitsFor(period.start);
  const entries=x.allocations;
  check(Array.isArray(entries)&&entries.length===budgets.length&&entries.length>0,'Refresh and review your budget list.');
  const values=new Map(entries.map(e=>[string(e.id,256),amount(e.amount)]));
  check(budgets.every(b=>values.has(b.id)&&values.get(b.id)>=0),'Review the allocation amounts.');
  const total=[...values.values()].reduce((a,b)=>a+b,0);
- const incomeSQL="SELECT COALESCE(SUM(amount),0) FROM income_entries WHERE scope=? AND start=? AND (owner=? OR scope='shared')";
- const income=(await q("SELECT ("+incomeSQL+") total",scope,period.start,user).first()).total;
- check(income===total || (x.copy && income===0),'Allocate exactly the income recorded for this month.');
- // The single statement rechecks the income total when the write takes place.
- const result=await q("INSERT INTO limits_by_cycle(budget_id,start,amount) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount') FROM json_each(?) WHERE ("+incomeSQL+")=? ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",period.start,JSON.stringify(budgets.map(b=>({id:b.id,amount:values.get(b.id)}))),scope,period.start,user,income).run();
- check(result.meta.changes===budgets.length,'Income changed. Refresh and review the plan.');
+ const income=(await q("SELECT ("+personalIncomeSQL+") total",period.start,user).first()).total;
+ check(income===total,'Allocate exactly your personal income for this month.');
+ const personal=budgets.filter(b=>b.scope==='personal');
+ const shared=budgets.filter(b=>b.scope==='shared');
+ const amounts=list=>JSON.stringify(list.map(b=>({id:b.id,amount:values.get(b.id)})));
+ const records="SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount') FROM json_each(?) WHERE ("+personalIncomeSQL+")=?";
+ const changes=await db.batch([
+  q("INSERT INTO limits_by_cycle(budget_id,start,amount) "+records+" ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",period.start,amounts(personal),period.start,user,income),
+  q("INSERT INTO shared_contributions(budget_id,start,amount,owner) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount'),? FROM json_each(?) WHERE ("+personalIncomeSQL+")=? ON CONFLICT(budget_id,start,owner) DO UPDATE SET amount=excluded.amount",period.start,user,amounts(shared),period.start,user,income)
+ ]);
+ check(changes.every((change,index)=>(change.meta?.changes??change.rowsAffected)===[personal.length,shared.length][index]),'Income changed. Refresh and review the plan.');
+ }else if(action==='budget-order'){
+ const scope=string(x.scope);
+ check(['personal','shared'].includes(scope),'Choose a pocket group.');
+ const budgets=(await limitsFor(period.start)).filter(b=>b.scope===scope);
+ const ids=Array.isArray(x.pockets)?new Set(x.pockets):new Set();
+ check(ids.size===budgets.length&&ids.size===x.pockets?.length&&budgets.every(b=>ids.has(b.id)),'Refresh and review your pocket list.');
+ await q("INSERT INTO budget_order(owner,scope,pockets) VALUES(?,?,?) ON CONFLICT(owner,scope) DO UPDATE SET pockets=excluded.pockets",user,scope,JSON.stringify([...ids])).run();
  }else if(action==='match-pocket'){
  const pocket=await budget(x.budget_id);
  check(period.start<=today,'Choose a month that has started.');
@@ -88,7 +121,7 @@ export async function api(req,env,user,email=''){
  const name=string(x.name),limit=amount(x.limit_idr);check(limit>=0,'Budget must be positive or zero.');
  if(x.id){const old=await budget(id);check(old.scope===scope,'Budget sharing cannot be changed.')}
  const start=cycle(x.start||x.cycle_start||period.start).start;
- const hasIncome=await q("SELECT 1 FROM income_entries WHERE start=? AND scope=? AND "+visible+" LIMIT 1",start,scope,user).first();
+ const hasIncome=await q("SELECT 1 FROM income_entries WHERE start=? AND scope='personal' AND owner=? LIMIT 1",start,user).first();
  if(hasIncome){
   const old=(await limitsFor(start)).find(b=>b.id===id);
   check(limit===(old?.limit_idr||0),'Use Allocate income to change funded limits together. Create new budgets with a zero limit first.');

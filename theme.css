@@ -99,3 +99,16 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .expense-row .plain{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .expense-row>strong{white-space:nowrap}
 .fields label[hidden]{display:none}
+.overview-top{margin-bottom:var(--s6)}
+.hero.allowance{padding:var(--s4);margin:0;align-self:start}
+.allowance .big{font-size:clamp(1.5rem,4vw,2rem)}
+.allowance .herofoot{margin-top:var(--s2)}
+.week-chart{list-style:none;padding:0;margin:var(--s4) 0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s2);text-align:center}
+.week-track{height:80px;display:flex;align-items:flex-end;background:var(--tint);border-radius:8px;overflow:hidden}
+.week-track i{width:100%;height:var(--size);background:var(--action);border-radius:8px 8px 0 0}
+.week-chart small{font-size:.72rem}
+.pocket-sort-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:var(--s2)}
+.drag-pocket{touch-action:none;user-select:none;cursor:grab;padding:12px 8px;color:var(--action)}
+.drop-target{box-shadow:inset 0 2px var(--action)}
+.pocket-arrows{display:flex}
+.pocket-arrows button{min-width:32px;padding-inline:4px}

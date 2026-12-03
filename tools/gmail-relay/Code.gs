@@ -1,17 +1,30 @@
 function installBankAlertRelay() {
-  verifyMailbox();
   const properties = PropertiesService.getScriptProperties();
+  relaySettings(properties);
   if (!properties.getProperty('SCAN_FROM')) properties.setProperty('SCAN_FROM', String(Date.now()));
   if (!ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === 'relayBankAlerts')) {
     ScriptApp.newTrigger('relayBankAlerts').timeBased().everyMinutes(15).create();
   }
 }
 
-function verifyMailbox() {
-  const profile = Gmail.Users.getProfile('me');
-  if (profile.emailAddress.toLowerCase() !== 'joshuadanmarianna@gmail.com') {
-    throw new Error('Authorize this script from the bank-alert forwarding inbox.');
+function relaySettings(properties) {
+  const defaultMailbox = 'joshuadanmarianna@gmail.com';
+  const route = (properties.getProperty('CORNUCOPIA_RELAY_ROUTE') || '').trim();
+  if (route && route !== 'marianna') throw new Error('CORNUCOPIA_RELAY_ROUTE must be blank or marianna.');
+  const mailbox = route ? (properties.getProperty('CORNUCOPIA_MAILBOX_EMAIL') || '').trim().toLowerCase() : defaultMailbox;
+  if (route && (!mailbox || mailbox === defaultMailbox)) {
+    throw new Error('Set CORNUCOPIA_MAILBOX_EMAIL to Marianna’s separate forwarding inbox.');
   }
+  const profile = Gmail.Users.getProfile('me');
+  if (profile.emailAddress.toLowerCase() !== mailbox) {
+    throw new Error('Authorize this script from the configured bank-alert forwarding inbox.');
+  }
+  const origin = (properties.getProperty('CORNUCOPIA_ORIGIN') || '').trim();
+  const secret = (properties.getProperty('CORNUCOPIA_RELAY_SECRET') || '').trim();
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(origin) || !secret) {
+    throw new Error('Set CORNUCOPIA_ORIGIN and CORNUCOPIA_RELAY_SECRET.');
+  }
+  return {url: origin + '/api/mail-suggestion' + (route ? '/' + route : ''), secret};
 }
 
 function extractPlainText(part) {
@@ -25,14 +38,10 @@ function relayBankAlerts() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
   try {
-    verifyMailbox();
     const properties = PropertiesService.getScriptProperties();
-    const origin = properties.getProperty('CORNUCOPIA_ORIGIN') || '';
-    const secret = properties.getProperty('CORNUCOPIA_RELAY_SECRET');
+    const {url, secret} = relaySettings(properties);
     const scanFrom = Number(properties.getProperty('SCAN_FROM'));
-    if (!/^https:\/\/[a-z0-9.-]+$/i.test(origin) || !secret || !scanFrom) {
-      throw new Error('Set the relay properties and run installBankAlertRelay first.');
-    }
+    if (!scanFrom) throw new Error('Run installBankAlertRelay first.');
     const cutoff = Date.now();
     let pageToken;
     let created = 0;
@@ -47,7 +56,7 @@ function relayBankAlerts() {
         const receivedAt = Number(message.internalDate);
         if (receivedAt < scanFrom || receivedAt > cutoff) continue;
         const text = extractPlainText(message.payload) || message.snippet || '';
-        const response = UrlFetchApp.fetch(origin + '/api/mail-suggestion', {
+        const response = UrlFetchApp.fetch(url, {
           method: 'post',
           contentType: 'application/json',
           headers: {Authorization: 'Bearer ' + secret},

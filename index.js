@@ -68,27 +68,33 @@ app.get('/auth/callback',async(req,res)=>{
   ],'write');
   res.cookie(prefix+'session',key,{...cookie,maxAge}).redirect('/');
 });
-app.post('/api/mail-suggestion',async(req,res)=>{
-  const secret=process.env.GMAIL_SUGGESTION_SECRET?.trim();
-  const email=process.env.GMAIL_SUGGESTION_OWNER_EMAIL?.trim().toLowerCase();
-  if(!secret||!email||!allow.has(email))return res.sendStatus(503);
-  const supplied=req.get('authorization')||'';
-  if(!timingSafeEqual(Buffer.from(hash(supplied),'hex'),Buffer.from(hash('Bearer '+secret),'hex')))return res.sendStatus(401);
-  let input;
-  try { input=JSON.parse(req.body); } catch { return res.sendStatus(400); }
-  if(typeof input?.id!=='string'||! /^[a-z0-9_-]{1,128}$/i.test(input.id)||
-    typeof input.text!=='string'||input.text.length>100000||
-    !Number.isSafeInteger(input.receivedAt)||input.receivedAt<=0||input.receivedAt>Date.now()+60000)return res.sendStatus(400);
-  const draft=parseBankAlert(input.text);
-  if(!draft)return res.sendStatus(422);
-  const account=(await client.execute({sql:'SELECT subject FROM google_accounts WHERE email=?',args:[email]})).rows[0];
-  if(!account)return res.status(409).json({error:'The configured owner must sign in to Cornucopia once.'});
-  const day=new Date(input.receivedAt+7*3600000).toISOString().slice(0,10);
-  const id='gmail-'+hash(account.subject+':'+input.id);
-  const result=await client.execute({sql:'INSERT OR IGNORE INTO suggestions(id,owner,note,amount,day) VALUES(?,?,?,?,?)',
-    args:[id,account.subject,draft.note,draft.amount,day]});
-  res.json({created:result.rowsAffected===1});
-});
+function receiveMailSuggestion(secretVariable,ownerVariable,secondary=false){
+  return async(req,res)=>{
+    const secret=process.env[secretVariable]?.trim();
+    const email=process.env[ownerVariable]?.trim().toLowerCase();
+    if(!secret||!email||!allow.has(email))return res.sendStatus(503);
+    if(secondary&&(secret===process.env.GMAIL_SUGGESTION_SECRET?.trim()||
+      email===process.env.GMAIL_SUGGESTION_OWNER_EMAIL?.trim().toLowerCase()))return res.sendStatus(503);
+    const supplied=req.get('authorization')||'';
+    if(!timingSafeEqual(Buffer.from(hash(supplied),'hex'),Buffer.from(hash('Bearer '+secret),'hex')))return res.sendStatus(401);
+    let input;
+    try { input=JSON.parse(req.body); } catch { return res.sendStatus(400); }
+    if(typeof input?.id!=='string'||! /^[a-z0-9_-]{1,128}$/i.test(input.id)||
+      typeof input.text!=='string'||input.text.length>100000||
+      !Number.isSafeInteger(input.receivedAt)||input.receivedAt<=0||input.receivedAt>Date.now()+60000)return res.sendStatus(400);
+    const draft=parseBankAlert(input.text);
+    if(!draft)return res.sendStatus(422);
+    const account=(await client.execute({sql:'SELECT subject FROM google_accounts WHERE email=?',args:[email]})).rows[0];
+    if(!account)return res.status(409).json({error:'The configured owner must sign in to Cornucopia once.'});
+    const day=new Date(input.receivedAt+7*3600000).toISOString().slice(0,10);
+    const id='gmail-'+hash(account.subject+':'+input.id);
+    const result=await client.execute({sql:'INSERT OR IGNORE INTO suggestions(id,owner,note,amount,day) VALUES(?,?,?,?,?)',
+      args:[id,account.subject,draft.note,draft.amount,day]});
+    res.json({created:result.rowsAffected===1});
+  };
+}
+app.post('/api/mail-suggestion',receiveMailSuggestion('GMAIL_SUGGESTION_SECRET','GMAIL_SUGGESTION_OWNER_EMAIL'));
+app.post('/api/mail-suggestion/marianna',receiveMailSuggestion('GMAIL_MARIANNA_SECRET','GMAIL_MARIANNA_OWNER_EMAIL',true));
 app.use(async(req,res,next)=>{
   const key=req.cookies[prefix+'session'];
   const session=typeof key==='string' && (await client.execute({sql:'SELECT subject,email FROM sessions WHERE hash=? AND expires>?',args:[hash(key),Date.now()]})).rows[0];

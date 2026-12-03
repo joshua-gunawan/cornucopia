@@ -47,3 +47,10 @@ The relay creates private suggestions. Confirming a suggestion in Cornucopia cre
 4. Run `installBankAlertRelay` once and grant Gmail read access. The script checks the forwarding inbox every 15 minutes from installation onward. To test, forward a sample alert with a rupiah amount after installation, confirm Gmail labeled it, and run `relayBankAlerts` manually. Check Suggestions in the current cycle while signed in as Joshua. The same Gmail message ID creates at most one draft.
 
 Alert amounts and merchant details are inferred from text, so review them before approval. Drafts use the Gmail receipt date in Jakarta time. Gmail alerts with no recognized rupiah amount or that look like verification messages are skipped. The relay reads only labeled messages through the Gmail API.
+
+### Add Marianna’s separate forwarding inbox
+
+1. In Vercel Production, set `GMAIL_MARIANNA_OWNER_EMAIL` to `marianna.kurniadi@gmail.com` and `GMAIL_MARIANNA_SECRET` to a new secret distinct from Joshua’s. Ensure Marianna is in `ALLOWED_EMAILS` and has signed in once, then deploy.
+2. In Marianna’s forwarding inbox, use the `Cornucopia-Bank-Alerts` label. Create a separate Apps Script project while signed in to that inbox and use the same [Code.gs](tools/gmail-relay/Code.gs) and [manifest](tools/gmail-relay/appsscript.json).
+3. In that project’s Script Properties, set `CORNUCOPIA_ORIGIN` to the same production origin, `CORNUCOPIA_RELAY_SECRET` to Marianna’s relay secret, `CORNUCOPIA_RELAY_ROUTE` to `marianna`, and `CORNUCOPIA_MAILBOX_EMAIL` to her actual forwarding inbox address.
+4. Run `installBankAlertRelay`. Forward and label one fresh test alert, run `relayBankAlerts`, then open Suggestions in Marianna’s Cornucopia account. Each route accepts its own secret and assigns drafts to its configured account. Joshua’s existing script can keep its current properties.

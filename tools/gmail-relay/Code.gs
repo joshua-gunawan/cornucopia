@@ -55,6 +55,21 @@ function extractPlainText(part) {
   return (part.parts || []).map(extractPlainText).filter(Boolean).join('\n');
 }
 
+function extractHtmlText(part) {
+  if (!part) return '';
+  if (part.mimeType !== 'text/html') return (part.parts || []).map(extractHtmlText).filter(Boolean).join('\n');
+  return decodeBody(part.body?.data)
+    .replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<\/?(?:td|th)\b[^>]*>/gi, ' ')
+    .replace(/<\/?(?:tr|p|div|li|br)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(?:nbsp|#160);/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/g, "'")
+    .trim();
+}
+
 function relayBankAlerts() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
@@ -79,7 +94,7 @@ function relayBankAlerts() {
         const message = Gmail.Users.Messages.get('me', item.id, {format: 'full'});
         const receivedAt = Number(message.internalDate);
         if (receivedAt < scanFrom || receivedAt > cutoff) continue;
-        const text = extractPlainText(message.payload) || message.snippet || '';
+        const text = extractPlainText(message.payload) || extractHtmlText(message.payload) || message.snippet || '';
         const response = UrlFetchApp.fetch(url, {
           method: 'post',
           contentType: 'application/json',

@@ -183,7 +183,7 @@ app.use('/api',async(req,res)=>{
   const result=await api(request,{DB},subject,email);
   res.status(result.status).type('application/json').send(await result.text());
 });
-app.get('/manifest.webmanifest',(req,res)=>res.json({name:'Cornucopia',short_name:'Cornucopia',display:'standalone',start_url:'/',theme_color:'#2D5DB0'}));
+app.get('/manifest.webmanifest',(req,res)=>res.json({name:'Cornucopia',short_name:'Cornucopia',display:'standalone',start_url:'/',theme_color:'#F5F8FD',background_color:'#F5F8FD'}));
 app.get('/',(req,res)=>res.send(shell().replace('</head>','<link rel="manifest" href="/manifest.webmanifest"></head>')));
 app.get('/imports',(req,res)=>res.send(importPage));
 app.get('/theme.css',(req,res)=>res.sendFile(file('./theme.css')));

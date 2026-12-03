@@ -31,8 +31,18 @@ function relaySettings(properties) {
 }
 
 function extractPlainText(part) {
+  if (!part) return '';
   if (part.mimeType === 'text/plain' && part.body?.data) {
-    return Utilities.newBlob(Utilities.base64DecodeWebSafe(part.body.data)).getDataAsString('UTF-8');
+    // Gmail can omit padding or return wrapped Base64URL text.
+    const data = part.body.data.replace(/\s/g, '').replace(/=+$/, '');
+    if (!/^[\w-]+$/.test(data) || data.length % 4 === 1) return '';
+    const padded = data.padEnd(Math.ceil(data.length / 4) * 4, '=');
+    try {
+      return Utilities.newBlob(Utilities.base64DecodeWebSafe(padded)).getDataAsString('UTF-8').trim();
+    } catch {
+      // Let the caller use the Gmail snippet if no readable plain text remains.
+      return '';
+    }
   }
   return (part.parts || []).map(extractPlainText).filter(Boolean).join('\n');
 }

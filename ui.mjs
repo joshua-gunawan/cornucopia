@@ -64,24 +64,64 @@ function client(installNumbers){
   }
 
   function expenseRow(x){return '<div class="row expense-row"><div><strong>'+(x.mine?btn('edit-expense',safe(x.note||x.category)+' '+icon('edit'),'plain',x.id):safe(x.note||x.category))+'</strong><small>'+pretty(x.day)+' · '+safe(getBudget(x.budget_id)?.name||'Budget')+' · '+safe(x.category)+'</small></div><strong>'+fmt(x.amount)+'</strong></div>'}
-  function home(){const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||data.budgets.find(b=>b.name.toLowerCase()==='daily expense');const closed=data.cycle.end<data.cycle.today;const days=Math.max(1,Math.round((Date.parse(data.cycle.end)-Date.parse(data.cycle.start>data.cycle.today?data.cycle.start:data.cycle.asOf))/86400000)+1);return '<div class="grid overview-top"><section class="hero allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+'</h2><div class="big">'+(daily?fmt(closed?balance(daily):Math.max(0,Math.floor(balance(daily)/days))):'—')+'</div><p class="detail">'+(daily?fmt(balance(daily))+(closed?' at cycle end':' left in Daily Expense · '+days+' days left'):'Set Daily Expense in Budgets to see your allowance.')+'</p><div class="herofoot">'+(data.cycle.isCurrent?btn('inbox','Review suggestions ('+data.suggestions.length+')','quiet'):btn('inbox','Review suggestions','quiet'))+'</div></section>'+spendingWeek()+'</div><div class="grid">'+card(top('Budget usage',btn('budgets','View all','smallbtn'))+(data.budgets.length?pocketList(data.budgets.slice(0,4),false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets'))))+card(top('Recent expenses',btn('expenses','View all','smallbtn'))+(data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4).map(expenseRow).join('')||empty('Expenses you record this month will appear here.')))+'</div>'}
-  function spendingWeek(){
-    const end=data.cycle.asOf;
-    if(end<data.cycle.start)return card(top('Daily expenses')+empty('This cycle hasn’t started.'));
-    const totals=new Map();
-    for(const entry of [...data.previousExpenses,...data.expenses]){
-      if(Number(entry.amount)>0)totals.set(entry.day,(totals.get(entry.day)||0)+Number(entry.amount));
+  function home(){const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||data.budgets.find(b=>b.name.toLowerCase()==='daily expense');const closed=data.cycle.end<data.cycle.today;const days=Math.max(1,Math.round((Date.parse(data.cycle.end)-Date.parse(data.cycle.start>data.cycle.today?data.cycle.start:data.cycle.asOf))/86400000)+1);return '<div class="grid overview-top"><section class="hero allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+'</h2><div class="big">'+(daily?fmt(closed?balance(daily):Math.max(0,Math.floor(balance(daily)/days))):'—')+'</div><p class="detail">'+(daily?fmt(balance(daily))+(closed?' at cycle end':' left in Daily Expense · '+days+' days left'):'Set Daily Expense in Budgets to see your allowance.')+'</p><div class="herofoot">'+(data.cycle.isCurrent?btn('inbox','Review suggestions ('+data.suggestions.length+')','quiet'):btn('inbox','Review suggestions','quiet'))+'</div></section>'+dailySpendingChart(daily)+'</div><div class="grid">'+card(top('Budget usage',btn('budgets','View all','smallbtn'))+(data.budgets.length?pocketList(data.budgets.slice(0,4),false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets'))))+card(top('Recent expenses',btn('expenses','View all','smallbtn'))+(data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4).map(expenseRow).join('')||empty('Expenses you record this month will appear here.')))+'</div>'}
+  const dayMs=86400000;
+  const addDays=(day,count)=>new Date(Date.parse(day)+dayMs*count).toISOString().slice(0,10);
+  const cycleDays=(start,end)=>Math.max(0,Math.round((Date.parse(end)-Date.parse(start))/dayMs)+1);
+  const chartX=(index,last)=>49+343*index/Math.max(1,last);
+  function trendScale(values){
+    const min=amountsHidden?0:Math.min(0,...values);
+    const max=amountsHidden?1:Math.max(1,...values);
+    return {min,max,y:value=>115-104*(value-min)/(max-min)};
+  }
+  function trendFrame(label,scale,ticks,marks){
+    const grid=amountsHidden?[]:scale.min<0?[scale.min,0,scale.max]:[0,scale.max/2,scale.max];
+    return '<svg class="trend-plot" viewBox="0 0 400 140" role="img" aria-label="'+safe(label)+'">'+
+      grid.map(value=>'<path class="trend-grid" d="M49 '+scale.y(value)+'H392"/><text text-anchor="end" x="44" y="'+(scale.y(value)+3)+'">'+
+        compactNumber(value)+'</text>').join('')+(amountsHidden?'':marks)+
+      ticks.map(tick=>'<text x="'+tick.x+'" y="134" text-anchor="'+(tick.anchor||'middle')+'">'+safe(tick.label)+'</text>').join('')+'</svg>';
+  }
+  function trendLine(points,style){
+    if(!points.length)return '';
+    const [x,y]=points.at(-1);
+    return '<polyline class="trend-line '+style+'" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'+
+      '<circle class="trend-point '+style+'" cx="'+x+'" cy="'+y+'" r="3"/>';
+  }
+  function trendValue(label,value,style=''){
+    return '<div><dt>'+(style?'<i class="trend-key '+style+'" aria-hidden="true"></i>':'')+safe(label)+
+      '</dt><dd>'+(value==null?'—':compactMoney(value))+'</dd></div>';
+  }
+  function dailySpendingChart(daily){
+    const {start,end,asOf,today,previous}=data.cycle;
+    const title=top('Daily Expense trend');
+    if(!daily)return card(title+empty('Set a Daily Expense pocket to see its spending trend.'));
+    const priorEnd=addDays(start,-1);
+    const priorCutoff=priorEnd<today?priorEnd:today;
+    const length=Math.max(cycleDays(start,end),cycleDays(previous,priorEnd));
+    function cumulative(expenses,first,last){
+      const byDay=new Map();
+      for(const entry of expenses){
+        if(String(entry.budget_id)!==String(daily.id)||entry.day<first||entry.day>last)continue;
+        byDay.set(entry.day,(byDay.get(entry.day)||0)+Number(entry.amount));
+      }
+      let total=0;
+      return [0,...Array.from({length:cycleDays(first,last)},(_,index)=>total+=byDay.get(addDays(first,index))||0)];
     }
-    const days=Array.from({length:7},(_,index)=>{
-      const date=new Date(Date.parse(end)-(6-index)*86400000).toISOString().slice(0,10);
-      return {date,total:totals.get(date)||0};
-    });
-    const peak=Math.max(1,...days.map(d=>d.total));
-    return card(top('Daily expenses')+'<ul class="week-chart" aria-label="Spending for the seven days ending '+pretty(end)+'">'+days.map(({date,total})=>
-      '<li title="'+pretty(date)+' · '+fmt(total)+'"><b class="week-value" aria-hidden="true">'+(amountsHidden?mask:compactNumber(total))+'</b>'+
-      '<div class="week-track" aria-hidden="true"><i style="--size:'+(amountsHidden?0:Math.round(total/peak*100))+'%"></i></div>'+
-      '<small>'+pretty(date)+'</small><span class="sr">'+(amountsHidden?'Amount hidden':exactMoney(total))+'</span></li>').join('')+'</ul>'+
-      '<p class="muted">7-day total '+fmt(sum(days,d=>d.total))+' · IDR · Excludes refunds</p>');
+    const selected=cumulative(data.expenses,start,asOf);
+    const prior=cumulative(data.previousExpenses,previous,priorCutoff);
+    const elapsed=selected.length-1;
+    const comparisonDay=Math.min(elapsed,prior.length-1);
+    const scale=trendScale([...selected,...prior]);
+    const points=series=>series.length>1?series.map((value,index)=>[chartX(index,length),scale.y(value)]):[];
+    const marks=trendLine(points(prior),'trend-previous')+trendLine(points(selected),'trend-current');
+    const ticks=[1,7,14,21,length].map(day=>({x:chartX(day,length),label:'Day '+day,anchor:day===length?'end':undefined}));
+    const currentLabel=elapsed?'Selected cycle · '+pretty(asOf):'Selected cycle';
+    const compareLabel=comparisonDay?'Previous cycle · '+pretty(addDays(previous,comparisonDay-1)):'Previous cycle · same day';
+    return card(title+'<p class="muted">Cumulative pocket spending by cycle day, after refunds.</p>'+
+      trendFrame('Cumulative Daily Expense spending for the selected and previous budget cycles',scale,ticks,marks)+
+      '<dl class="trend-values">'+trendValue(currentLabel,elapsed?selected.at(-1):null,'trend-current')+
+      trendValue(compareLabel,comparisonDay?prior[comparisonDay]:null,'trend-previous')+
+      trendValue(priorCutoff===priorEnd?'Previous cycle · total':'Previous cycle · to date',prior.length>1?prior.at(-1):null)+'</dl>');
   }
   const personalIncome=()=>sum(data.incomes.filter(e=>e.mine&&e.scope==='personal'),e=>e.amount);
   function incomePanel(){
@@ -171,27 +211,63 @@ function client(installNumbers){
     const elapsed=(Date.parse(day)-Date.parse(x.day))/(Date.parse(x.dep_end)-Date.parse(x.day));
     return initial+(x.residual-initial)*Math.min(1,elapsed);
   }
+  let selectedAssetMonth='';
   function assetChart(rows,asOf){
     if(!rows.length)return empty('Add your first holding to start the trend.');
     const end=new Date(asOf);
-    const months=Array.from({length:12},(_,i)=>{
-      const monthEnd=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()-10+i,0)).toISOString().slice(0,10);
-      const day=i===11?asOf:monthEnd;
+    function monthValue(day){
       const holdings=[...snapshots(rows,day).values()];
-      const totals=['current','non-current'].map(c=>sum(holdings.filter(x=>x.classification===c),x=>valueOn(x,day)));
-      return {day,totals,known:holdings.length>0};
+      const current=sum(holdings.filter(x=>x.classification==='current'),x=>valueOn(x,day));
+      const nonCurrent=sum(holdings.filter(x=>x.classification==='non-current'),x=>valueOn(x,day));
+      return {day,current,nonCurrent,total:current+nonCurrent,known:holdings.length>0};
+    }
+    const months=Array.from({length:12},(_,index)=>{
+      const day=index===11?asOf:monthKey(new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()-10+index,0)));
+      return {...monthValue(day),index};
     });
-    const totals=amountsHidden?[]:months.flatMap(m=>m.totals);
-    const lowest=Math.min(0,...totals), highest=Math.max(1,...totals);
-    const chartY=amount=>112-105*(amount-lowest)/(highest-lowest);
-    const colors=['var(--action)','var(--violet)'];
-    const lines=amountsHidden?'':colors.map((color,j)=>{
-      const points=months.flatMap((m,i)=>m.known?[[4+i*392/11,chartY(m.totals[j])]]:[]);
-      return '<polyline fill="none" stroke="'+color+'" stroke-width="3" vector-effect="non-scaling-stroke" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="2.5" fill="'+color+'"/>').join('');
-    }).join('');
-    const label=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'2-digit',timeZone:'UTC'});
-    const detail=months.map(m=>'<tr><th scope="row">'+pretty(m.day)+'</th>'+m.totals.map(v=>'<td>'+(m.known?fmt(v):'—')+'</td>').join('')+'</tr>').join('');
-    return '<p class="muted">Month-end values in IDR. The latest point is as of '+pretty(asOf)+'.</p><svg class="plot" viewBox="0 0 400 120" preserveAspectRatio="none" role="img" aria-label="Trailing twelve months of current and non-current assets"><path d="M4 '+chartY(0)+'H396 M4 58H396" stroke="var(--border)"/>'+lines+'</svg><div class="spread muted"><span>'+label(months[0].day)+'</span><span>'+label(asOf)+'</span></div><div class="legend">'+colors.map((c,i)=>'<span><i class="dot" style="background:'+c+'"></i>'+(i?'Non-current':'Current')+'</span>').join('')+'</div><details class="assetitem"><summary>Monthly values</summary><table class="month-values"><thead><tr><th>Date</th><th>Current</th><th>Non-current</th></tr></thead><tbody>'+detail+'</tbody></table></details>';
+    const latest=months.at(-1);
+    const pastYear=end.getUTCFullYear()-1, month=end.getUTCMonth();
+    const yearAgo=monthValue(monthKey(new Date(Date.UTC(pastYear,month,
+      Math.min(end.getUTCDate(),new Date(Date.UTC(pastYear,month+1,0)).getUTCDate())))));
+    const firstSnapshot=rows.reduce((earliest,row)=>row.day<earliest?row.day:earliest,asOf);
+    const baseline=yearAgo.known?yearAgo:firstSnapshot<asOf?monthValue(firstSnapshot):null;
+    const active=months.find(m=>m.day===selectedAssetMonth)||latest;
+    const values=months.filter(m=>m.known);
+    const scale=trendScale(values.flatMap(m=>[m.current,m.total]));
+    const points=key=>values.map(m=>[chartX(m.index,11),scale.y(m[key])]);
+    function band(top,bottom,style){
+      if(values.length<2)return '';
+      return '<polygon class="'+style+'" points="'+[...top,...bottom.reverse()].map(point=>point.join(',')).join(' ')+'"/>';
+    }
+    const current=points('current'), combined=points('total');
+    const selectedX=chartX(active.index,11);
+    const marks=band(current,values.map(m=>[chartX(m.index,11),scale.y(0)]),'asset-current-area')+
+      band(combined,[...current],'asset-noncurrent-area')+
+      (active.known?'<path class="trend-marker" d="M'+selectedX+' 10V115"/>':'')+
+      trendLine(current,'trend-current')+trendLine(combined,'trend-total');
+    const dateLabel=day=>monthLabel(new Date(day+'T12:00Z'),{day:'numeric',month:'short',year:'numeric'});
+    const axisLabel=day=>monthLabel(new Date(day+'T12:00Z'),{month:'short'});
+    const ticks=[0,3,6,9,11].map(index=>({x:chartX(index,11),label:axisLabel(months[index].day),anchor:index===11?'end':undefined}));
+    const measure=(m,key)=>m.known?m[key]:null;
+    const fields=[['Current','current','trend-current'],['Non-current','nonCurrent','trend-noncurrent'],['Total','total','trend-total']];
+    const table=months.map(m=>'<tr><th scope="row">'+dateLabel(m.day)+'</th>'+
+      fields.map(([,key])=>'<td>'+(m.known?compactMoney(m[key]):'—')+'</td>').join('')+'</tr>').join('');
+    function change(label,key){
+      const delta=latest[key]-baseline[key];
+      const percent=baseline[key]>0?delta/baseline[key]*100:null;
+      const pct=percent==null?'% unavailable':(percent>0?'+':'')+percent.toLocaleString('id-ID',{maximumFractionDigits:1})+'%';
+      return '<div><dt>'+label+'</dt><dd>'+compactMoney(delta,true)+
+        (amountsHidden?'':' <small>('+pct+')</small>')+'</dd></div>';
+    }
+    const changes=baseline?'<p class="muted">Since '+dateLabel(baseline.day)+'</p><dl class="trend-values asset-change-values">'+fields.slice(0,2).map(([label,key])=>change(label,key)).join('')+'</dl>':
+      '<p class="muted">Add another dated snapshot to see your change.</p>';
+    return '<h3>'+(yearAgo.known?'12-month change':'Change since first snapshot')+'</h3>'+changes+
+      trendFrame('Stacked current and non-current assets in IDR. The top line shows the combined total.',scale,ticks,marks)+
+      '<div class="trend-month"><label>Values for <select data-asset-month>'+
+      months.map(m=>'<option value="'+m.day+'"'+(m.day===active.day?' selected':'')+'>'+dateLabel(m.day)+'</option>').join('')+'</select></label></div>'+
+      '<dl class="trend-values">'+fields.map(([label,key,style])=>trendValue(label,measure(active,key),style)).join('')+'</dl>'+
+      '<details class="assetitem"><summary>All monthly values</summary><table class="month-values trend-table"><thead><tr><th scope="col">Date</th>'+
+      fields.map(([label])=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+table+'</tbody></table></details>';
   }
   const assetGroups=[
     ['Cash & bank accounts',['Cash','Bank account','Foreign currency']],
@@ -305,7 +381,7 @@ function client(installNumbers){
     dialog.showModal();
   }
   function switchMonth(next){
-   selected=next;category='';data=null;loadError='';signInRequired=false;
+   selected=next;category='';selectedAssetMonth='';data=null;loadError='';signInRequired=false;
    history.replaceState(null,'',location.pathname+query()+location.hash);draw();refresh();
   }
   function draw(){const brand='<span class="mark" aria-hidden="true"></span>Cornucopia';const nav=Object.entries(tabs).map(([k,v])=>btn(k,icon(k)+'<span>'+v+'</span>','navitem '+(tab===k?'active':''))).join('');const capture=['expense','Add expense'];const primary={home:capture,budgets:['budget','New budget'],expenses:capture,assets:['snapshot','Record snapshot'],inbox:capture}[tab];const description=data?(tab==='assets'?'Private portfolio':tab==='inbox'?'Private transaction drafts':pretty(data.cycle.start)+' – '+pretty(data.cycle.end)+' '+data.cycle.end.slice(0,4)):'';root.innerHTML='<main><aside class="sidebar"><nav aria-label="Main navigation">'+nav+'</nav><footer>'+icon('user')+'<span class="signedin">'+safe(data?.me?.name||'Personal workspace')+'</span><form method="post" action="/auth/logout"><button class="smallbtn">Sign out</button></form></footer></aside><div class="content"><header class="dashboard-header"><div class="dashboard-brand brand">'+brand+'</div>'+monthBar()+
@@ -620,6 +696,14 @@ function client(installNumbers){
 
   }
   function csv(kind){const rows=kind==='assets'?data.assets:data.expenses.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase()).filter(x=>!category||x.category===category).map(x=>({...x,budget:getBudget(x.budget_id)?.name,scope:getBudget(x.budget_id)?.scope}));const keys=kind==='assets'?['day','name','platform','kind','classification','currency','quantity','price','fx','dep_end','residual']:['day','note','category','budget','scope','amount'];const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const blob=new Blob(['\ufeff'+[keys,...rows.map(r=>keys.map(k=>r[k]))].map(a=>a.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cornucopia-'+kind+'-'+data.cycle.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+  root.addEventListener('change',event=>{
+    if(!event.target.matches('[data-asset-month]'))return;
+    selectedAssetMonth=event.target.value;
+    const showTable=root.querySelector('.trend-table')?.closest('details').open;
+    draw();
+    if(showTable)root.querySelector('.trend-table').closest('details').open=true;
+    root.querySelector('[data-asset-month]')?.focus({preventScroll:true});
+  });
   document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(!el)return;const cmd=el.dataset.cmd,id=el.dataset.id;if(cmd==='current-inbox'){switchMonth('');return}if(cmd==='month'){chooseMonth();return}if(cmd==='previous'||cmd==='next'){stepMonth(cmd==='previous'?-1:1);return}if(cmd in tabs){tab=cmd;location.hash=cmd;category='';draw();return}if(cmd==='toggle-amounts'){
     const expanded=[...root.querySelectorAll('details')].map(el=>el.open);
     amountsHidden=!amountsHidden;

@@ -198,3 +198,15 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .trend-table{border-collapse:collapse;font-size:var(--type-caption)}
 .trend-table th,.trend-table td{padding:var(--s2) 2px;border-bottom:1px solid var(--border)}
 .trend-table th:not(:first-child){text-align:right}
+.stats.asset-totals>.card{background:var(--surface)}
+.asset-totals h2{font-size:var(--type-label);font-weight:600;letter-spacing:0;color:var(--secondary)}
+.asset-totals .big{margin-top:var(--s2);font-size:var(--type-metric);line-height:1.2}
+.recent-expense{min-height:48px;padding-block:var(--s1);gap:var(--s2);font-size:var(--type-label)}
+.recent-expense .plain{display:flex;min-width:0;align-items:center;gap:var(--s2)}
+.recent-expense .plain svg{flex:none}
+.recent-expense-copy{display:block;min-width:0}
+.recent-expense-copy strong,.recent-expense-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent-expense-copy small{font-size:var(--type-caption)}
+.spending-fill{fill:currentColor}
+.spending-fill.trend-previous{fill-opacity:.1}
+.spending-fill.trend-current{fill-opacity:.22}

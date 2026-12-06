@@ -63,8 +63,20 @@ function client(installNumbers){
     return '<div class="spread bartext"><span>Pocket</span><span>Remaining</span></div>'+pockets.map((b,i)=>reordering?pocketOrderRow(b,i,pockets):budgetRow(b,editable)).join('');
   }
 
-  function expenseRow(x){return '<div class="row expense-row"><div><strong>'+(x.mine?btn('edit-expense',safe(x.note||x.category)+' '+icon('edit'),'plain',x.id):safe(x.note||x.category))+'</strong><small>'+pretty(x.day)+' · '+safe(getBudget(x.budget_id)?.name||'Budget')+' · '+safe(x.category)+'</small></div><strong>'+fmt(x.amount)+'</strong></div>'}
-  function home(){const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||data.budgets.find(b=>b.name.toLowerCase()==='daily expense');const closed=data.cycle.end<data.cycle.today;const days=Math.max(1,Math.round((Date.parse(data.cycle.end)-Date.parse(data.cycle.start>data.cycle.today?data.cycle.start:data.cycle.asOf))/86400000)+1);return '<div class="grid overview-top"><section class="hero allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+'</h2><div class="big">'+(daily?fmt(closed?balance(daily):Math.max(0,Math.floor(balance(daily)/days))):'—')+'</div><p class="detail">'+(daily?fmt(balance(daily))+(closed?' at cycle end':' left in Daily Expense · '+days+' days left'):'Set Daily Expense in Budgets to see your allowance.')+'</p><div class="herofoot">'+(data.cycle.isCurrent?btn('inbox','Review suggestions ('+data.suggestions.length+')','quiet'):btn('inbox','Review suggestions','quiet'))+'</div></section>'+dailySpendingChart(daily)+'</div><div class="grid">'+card(top('Budget usage',btn('budgets','View all','smallbtn'))+(data.budgets.length?pocketList(data.budgets.slice(0,4),false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets'))))+card(top('Recent expenses',btn('expenses','View all','smallbtn'))+(data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4).map(expenseRow).join('')||empty('Expenses you record this month will appear here.')))+'</div>'}
+  function expenseRow(x,compact=false){
+    const name=x.note||x.category;
+    const details=pretty(x.day)+' · '+(getBudget(x.budget_id)?.name||'Budget')+' · '+x.category;
+    if(compact){
+      const label='<span class="recent-expense-copy"><strong>'+safe(name)+'</strong><small>'+safe(details)+'</small></span>';
+      return '<div class="row expense-row recent-expense">'+
+        (x.mine?btn('edit-expense',label+icon('edit')+'<span class="sr">Edit expense</span>','plain',x.id):'<div>'+label+'</div>')+
+        '<strong>'+fmt(x.amount)+'</strong></div>';
+    }
+    return '<div class="row expense-row"><div><strong>'+
+      (x.mine?btn('edit-expense',safe(name)+' '+icon('edit'),'plain',x.id):safe(name))+
+      '</strong><small>'+safe(details)+'</small></div><strong>'+fmt(x.amount)+'</strong></div>';
+  }
+  function home(){const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||data.budgets.find(b=>b.name.toLowerCase()==='daily expense');const closed=data.cycle.end<data.cycle.today;const days=Math.max(1,Math.round((Date.parse(data.cycle.end)-Date.parse(data.cycle.start>data.cycle.today?data.cycle.start:data.cycle.asOf))/86400000)+1);return '<div class="grid overview-top"><section class="hero allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+'</h2><div class="big">'+(daily?fmt(closed?balance(daily):Math.max(0,Math.floor(balance(daily)/days))):'—')+'</div><p class="detail">'+(daily?fmt(balance(daily))+(closed?' at cycle end':' left in Daily Expense · '+days+' days left'):'Set Daily Expense in Budgets to see your allowance.')+'</p><div class="herofoot">'+(data.cycle.isCurrent?btn('inbox','Review suggestions ('+data.suggestions.length+')','quiet'):btn('inbox','Review suggestions','quiet'))+'</div></section>'+dailySpendingChart(daily)+'</div><div class="grid">'+card(top('Budget usage',btn('budgets','View all','smallbtn'))+(data.budgets.length?pocketList(data.budgets.slice(0,4),false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets'))))+card(top('Recent expenses',btn('expenses','View all','smallbtn'))+(data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4).map(x=>expenseRow(x,true)).join('')||empty('Expenses you record this month will appear here.')))+'</div>'}
   const dayMs=86400000;
   const addDays=(day,count)=>new Date(Date.parse(day)+dayMs*count).toISOString().slice(0,10);
   const cycleDays=(start,end)=>Math.max(0,Math.round((Date.parse(end)-Date.parse(start))/dayMs)+1);
@@ -113,7 +125,14 @@ function client(installNumbers){
     const comparisonDay=Math.min(elapsed,prior.length-1);
     const scale=trendScale([...selected,...prior]);
     const points=series=>series.length>1?series.map((value,index)=>[chartX(index,length),scale.y(value)]):[];
-    const marks=trendLine(points(prior),'trend-previous')+trendLine(points(selected),'trend-current');
+    function filledLine(series,style){
+      if(!series.length)return '';
+      const baseline=scale.y(0);
+      const area=[[series[0][0],baseline],...series,[series.at(-1)[0],baseline]];
+      return '<polygon class="spending-fill '+style+'" points="'+area.map(point=>point.join(',')).join(' ')+'"/>'+
+        trendLine(series,style);
+    }
+    const marks=filledLine(points(prior),'trend-previous')+filledLine(points(selected),'trend-current');
     const ticks=[1,7,14,21,length].map(day=>({x:chartX(day,length),label:'Day '+day,anchor:day===length?'end':undefined}));
     const currentLabel=elapsed?'Selected cycle · '+pretty(asOf):'Selected cycle';
     const compareLabel=comparisonDay?'Previous cycle · '+pretty(addDays(previous,comparisonDay-1)):'Previous cycle · same day';
@@ -201,7 +220,7 @@ function client(installNumbers){
     if(target)movePocket(id,data.budgets.filter(b=>b.scope===getBudget(id)?.scope).findIndex(b=>b.id===target.dataset.pocket));
   });
   root.addEventListener('pointercancel',()=>{dragPocket=null;root.querySelector('.drop-target')?.classList.remove('drop-target')});
-  function expenses(){const rows=data.expenses.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase());const cats=new Map();for(const x of rows)cats.set(x.category,(cats.get(x.category)||0)+Number(x.amount));const order=[...cats].sort((a,b)=>b[1]-a[1]);const max=Math.max(1,...cats.values());const filtered=rows.filter(x=>!category||x.category===category).sort((a,b)=>b.day.localeCompare(a.day));return '<div class="filters">'+['All','Personal','Shared'].map(s=>btn('scope',s,'pill '+(scope===s?'selected':''),s)).join('')+'</div><div class="stats">'+metric('Confirmed spending',fmt(sum(rows,x=>x.amount)),'expenses')+metric('Transactions',String(rows.length),'budgets',true)+'</div><div class="grid">'+card(top('Spending by category')+(order.map(([name,v])=>'<div class="budgetline"><div class="spread">'+btn('category',safe(name),'plain',name)+'<strong>'+fmt(v)+'</strong></div><div class="bar"><i style="width:'+Math.max(0,(amountsHidden?0:100*v/max))+'%"></i></div></div>').join('')||empty('Category totals appear after your first entry.')))+card(top(category?safe(category):'Transactions',category?btn('category','Clear filter','smallbtn'):'')+(filtered.map(expenseRow).join('')||empty('No transactions in this view.')))+'</div>'}
+  function expenses(){const rows=data.expenses.filter(x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase());const cats=new Map();for(const x of rows)cats.set(x.category,(cats.get(x.category)||0)+Number(x.amount));const order=[...cats].sort((a,b)=>b[1]-a[1]);const max=Math.max(1,...cats.values());const filtered=rows.filter(x=>!category||x.category===category).sort((a,b)=>b.day.localeCompare(a.day));return '<div class="filters">'+['All','Personal','Shared'].map(s=>btn('scope',s,'pill '+(scope===s?'selected':''),s)).join('')+'</div><div class="stats">'+metric('Confirmed spending',fmt(sum(rows,x=>x.amount)),'expenses')+metric('Transactions',String(rows.length),'budgets',true)+'</div><div class="grid">'+card(top('Spending by category')+(order.map(([name,v])=>'<div class="budgetline"><div class="spread">'+btn('category',safe(name),'plain',name)+'<strong>'+fmt(v)+'</strong></div><div class="bar"><i style="width:'+Math.max(0,(amountsHidden?0:100*v/max))+'%"></i></div></div>').join('')||empty('Category totals appear after your first entry.')))+card(top(category?safe(category):'Transactions',category?btn('category','Clear filter','smallbtn'):'')+(filtered.map(x=>expenseRow(x)).join('')||empty('No transactions in this view.')))+'</div>'}
   const value=x=>Number(x.quantity)*Number(x.price)*Number(x.fx);
   const key=x=>JSON.stringify([x.name,x.platform]);
   function snapshots(rows,day){const result=new Map();for(const x of rows.filter(a=>a.day<=day).sort((a,b)=>a.day.localeCompare(b.day)))result.set(key(x),x);return result}
@@ -310,8 +329,12 @@ function client(installNumbers){
       const items=latest.filter(x=>kinds.includes(x.kind)||(label==='Other balances'&&!assetGroups.some(g=>g[1].includes(x.kind))));
       return items.length?'<section class="holding-group"><h3>'+label+'</h3>'+items.map(holding).join('')+'</section>':'';
     }).join('');
-    const summary=['current','non-current'].map((c,i)=>metric(i?'Non-current assets':'Current assets',compactMoney(sum(latest.filter(x=>x.classification===c),x=>valueOn(x,day))),i?'budgets':'assets',!!i)).join('');
-    return '<div class="stats">'+summary+'</div><div class="stack"><div class="grid">'+monthlyAssetSummary(rows,latest)+card(top('Trailing 12 months')+assetChart(rows,day))+'</div>'+card(top('Holdings','<div class="sectionbuttons">'+btn('import-assets','Import CSV','smallbtn')+btn('export-assets','Export CSV','smallbtn')+'</div>')+btn('asset','Add holding','btn')+(grouped||empty('Add a holding and platform to start your snapshots.')))+'</div>';
+    const summary=['current','non-current'].map(classification=>{
+      const label=classification==='current'?'Current assets':'Non-current assets';
+      const total=sum(latest.filter(x=>x.classification===classification),x=>valueOn(x,day));
+      return card('<h2>'+label+'</h2><p class="big">'+compactMoney(total)+'</p>');
+    }).join('');
+    return '<div class="stats asset-totals">'+summary+'</div><div class="stack"><div class="grid">'+monthlyAssetSummary(rows,latest)+card(top('Trailing 12 months')+assetChart(rows,day))+'</div>'+card(top('Holdings','<div class="sectionbuttons">'+btn('import-assets','Import CSV','smallbtn')+btn('export-assets','Export CSV','smallbtn')+'</div>')+btn('asset','Add holding','btn')+(grouped||empty('Add a holding and platform to start your snapshots.')))+'</div>';
   }
   function inbox(){
     const toolbar='<div class="suggestion-tools" role="group" aria-label="Alert tools"><a class="btn" href="/imports">Import alert</a>'+

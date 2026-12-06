@@ -96,7 +96,8 @@ export async function importAssetCsv(db,{csv,owner,apply=false,expected}){
    check(validDate(row.date)&&row.date<=today,label+'Choose a valid snapshot date through today.');
    check([row.name,row.platform,row.kind].every(v=>v&&v.length<=160),label+'Enter a holding, platform, and asset class.');
    check(['current','non-current'].includes(row.classification),label+'Choose current or non-current.');
-   check(/^\d+$/.test(row.amount_idr)&&Number.isSafeInteger(+row.amount_idr),label+'Enter a nonnegative whole-rupiah value.');
+   check(/^-?\d+$/.test(row.amount_idr)&&Number.isSafeInteger(+row.amount_idr),label+'Enter a whole-rupiah value.');
+   check(+row.amount_idr>=0||row.classification==='current',label+'Use Current for a negative balance such as a cash payable.');
    const key=JSON.stringify([row.name,row.platform,row.date]);
    check(!keys.has(key),label+'This holding already has a snapshot for that date in the CSV.');
    keys.add(key);

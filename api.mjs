@@ -165,8 +165,10 @@ export async function api(req,env,user,email=''){
   const c=string(item.classification).toLowerCase();
   check((bulk?['current']:['current','non-current']).includes(c),'Choose the right asset classification.');
   const currency=string(item.currency,3).toUpperCase();check(/^[A-Z]{3}$/.test(currency),'Choose a currency.');
-  const quantity=number(item.quantity,0,1e16),price=number(item.price,0,1e16),fx=currency==='IDR'?1:number(item.fx,0.000000001,1e10);
+  const quantity=number(item.quantity,0,1e16),price=number(item.price,-1e16,1e16),fx=currency==='IDR'?1:number(item.fx,0.000000001,1e10);
   const end=item.dep_end?day(item.dep_end):null;
+  check(price>=0||c==='current','Use Current for a negative balance such as a cash payable.');
+  check(price>=0||!end,'Depreciation is unavailable for negative balances.');
   const residual=end?number(item.residual??0,0,quantity*price*fx):0;
   check(!end||end>recorded,'Depreciation must end after the snapshot date.');
   return q('INSERT INTO assets(id,owner,name,platform,kind,classification,currency,quantity,price,fx,day,dep_end,residual) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,name,platform,day) DO UPDATE SET kind=excluded.kind,classification=excluded.classification,currency=excluded.currency,quantity=excluded.quantity,price=excluded.price,fx=excluded.fx,dep_end=excluded.dep_end,residual=excluded.residual',bulk?crypto.randomUUID():id,user,name,platform,string(item.kind),c,currency,quantity,price,fx,recorded,end,residual);

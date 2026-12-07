@@ -148,10 +148,13 @@ function client(installNumbers){
     const remaining=personalIncome()-sum(data.budgets,b=>b.my_allocation);
     const state=remaining<0?'Overallocated':'Unallocated';
     const canCopy=data.cycle.start>=data.cycle.current&&data.previousBudgets.some(b=>b.my_allocation>0);
-    return '<div class="incomeplan"><strong>Personal income '+fmt(personalIncome())+'</strong><p>Allocated '+
-     fmt(sum(data.budgets,b=>b.my_allocation))+' · '+state+' '+fmt(Math.abs(remaining))+'</p>'+
-     data.incomes.map(e=>'<div class="spread muted"><span>'+safe([e.scope==='shared'?'Previous shared income':'',e.income_type,e.name].filter(Boolean).join(' · '))+'</span><span>'+
-       fmt(e.amount)+(e.mine?' '+btn('edit-income','Edit','smallbtn',e.id):'')+'</span></div>').join('')+
+    const entries=data.incomes.map(e=>'<li class="income-entry"><span>'+
+      safe([e.scope==='shared'?'Previous shared income':'',e.income_type,e.name].filter(Boolean).join(' · '))+'</span>'+
+      '<div class="income-entry-actions"><strong class="money">'+fmt(e.amount)+'</strong>'+
+      (e.mine?btn('edit-income','Edit','smallbtn',e.id):'')+'</div></li>').join('');
+    return '<div class="incomeplan"><div><strong>Personal income '+fmt(personalIncome())+'</strong><p>Allocated '+
+     fmt(sum(data.budgets,b=>b.my_allocation))+' · '+state+' '+fmt(Math.abs(remaining))+'</p></div>'+
+     (entries?'<ul class="income-entries" role="list">'+entries+'</ul>':'')+
      '<div class="sectionbuttons">'+btn('income','Add income')+btn('allocate','Allocate income')+
        (canCopy?btn('copy','Copy previous month'):'')+'</div></div>';
   }
@@ -530,6 +533,18 @@ function client(installNumbers){
     }
   }
   const field=(name,label,type='text',val='',attrs='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+safe(val)+'" '+attrs+' required></label>';
+  const dateLabel=day=>day?pretty(day)+' '+day.slice(0,4):'Choose date';
+  function dateField(name,label,day,{max,optional=false}={}){
+    return '<label>'+label+'<span class="date-field"><span class="date-field-text" aria-hidden="true"><time>'+
+      safe(dateLabel(day))+'</time>'+icon('calendar')+'</span><input name="'+name+'" type="date" value="'+safe(day)+'"'+
+      (max?' max="'+safe(max)+'"':'')+(optional?'':' required')+'></span></label>';
+  }
+  function syncDateField(input){
+    input.closest('.date-field').querySelector('time').textContent=dateLabel(input.value);
+  }
+  for(const event of ['input','change'])dialog.addEventListener(event,e=>{
+    if(e.target.matches('.date-field input'))syncDateField(e.target);
+  });
   const select=(name,label,options,val)=>'<label>'+label+'<select name="'+name+'" required>'+options.map(([k,v])=>'<option value="'+safe(k)+'" '+(String(k)===String(val)?'selected':'')+'>'+safe(v)+'</option>').join('')+'</select></label>';
   function modal(title,fields,action,submit,extra={}){
     const allocation=action==='allocate';
@@ -754,11 +769,16 @@ function client(installNumbers){
     }
     if(cmd==='snapshot'){
       if(!data.assets.some(x=>x.classification==='current')){open('asset','');return}
-      dialog.innerHTML=top('Current asset snapshot',btn('close','Close','smallbtn'))+'<form class="fields">'+field('day','Snapshot date','date',today,'max="'+today+'"')+'<button class="action">Enter balances</button></form>';
+      dialog.innerHTML=top('Current asset snapshot',btn('close','Close','smallbtn'))+'<form class="fields">'+
+        dateField('day','Snapshot date',today,{max:today})+'<button class="action">Enter balances</button></form>';
       dialog.querySelector('form').onsubmit=e=>{
         e.preventDefault();const day=e.target.elements.day.value;
         const holdings=[...snapshots(data.assets,day).values()].filter(x=>x.classification==='current');
-        if(!holdings.length){dialog.close();open('asset','');dialog.querySelector('[name=day]').value=day;return}
+        if(!holdings.length){
+          dialog.close();open('asset','');
+          const input=dialog.querySelector('[name=day]');
+          input.value=day;syncDateField(input);return;
+        }
         const fields=holdings.map((x,i)=>'<fieldset><legend>'+safe(x.name)+' · '+safe(x.platform)+'</legend>'+
           field('v'+i,'Total value ('+safe(x.currency)+')','number',valueOn(x,day)/x.fx,'step="any"')+
           (x.currency==='IDR'?'':field('f'+i,'IDR per '+safe(x.currency),'number',x.fx,'min="0.00000001" step="any"'))+'</fieldset>').join('');
@@ -779,11 +799,11 @@ function client(installNumbers){
         field('total_value','Total value in original currency','number',x?valueOn(x,today)/x.fx:'','step="any"')+
         field('currency','Currency','text',x?.currency||'IDR','pattern="[A-Za-z]{3}" maxlength="3"')+
         field('fx','IDR per unit of currency','number',x&&x.currency!=='IDR'?x.fx:'','min="0.00000001" step="any"')+
-        field('day','Valuation date','date',today,'max="'+today+'"')+
-        '<details class="assetitem" '+(x?.dep_end?'open':'')+'><summary>Depreciation (optional)</summary>'+
+        dateField('day','Valuation date',today,{max:today})+
+        '<details class="assetitem" '+(x?.dep_end?'open':'')+'><summary>Depreciation (optional)</summary><div class="fields">'+
         '<p class="muted">Reduce this snapshot’s IDR value evenly to a residual value by the end date. Leave the end date blank to turn it off.</p>'+
-        '<label>Depreciation end date<input name="dep_end" type="date" value="'+safe(x?.dep_end>today?x.dep_end:'')+'"></label>'+
-        field('residual','Residual value (IDR)','number',x?.residual||0,'min="0" step="1"')+'</details>',
+        dateField('dep_end','Depreciation end date',x?.dep_end>today?x.dep_end:'',{optional:true})+
+        field('residual','Residual value (IDR)','number',x?.residual||0,'min="0" step="1"')+'</div></details>',
         'asset','Save valuation');
       const form=dialog.querySelector('form'),currency=form.elements.currency,fx=form.elements.fx;
       const updateFx=()=>{
@@ -807,44 +827,18 @@ function client(installNumbers){
     const funding='<label>Spend from pocket<select name="budget_id"><optgroup label="Budgeted">'+options+'</optgroup><option value="" '+(pocket===null?'selected':'')+'>Unbudgeted</option></select></label>';
     const choices=[...new Set(['Food','Transport','Rent','Utilities','Wants','Fashion','Gifts / Charity','Others',
       ...data.expenses.map(e=>e.category),entry?.category].filter(c=>c&&c!=='Uncategorized'))];
-    const details='<details class="assetitem" '+(editing||reviewing?'open':'')+'><summary>Date and category</summary>'+
-      '<label>Transaction date<span class="expense-date"><span class="expense-date-text" aria-hidden="true"><time>'+
-      safe(pretty(entry?.day||today)+' '+(entry?.day||today).slice(0,4))+'</time>'+icon('calendar')+'</span>'+
-      '<input name="day" type="date" value="'+safe(entry?.day||today)+'" max="'+safe(today)+'" required></span></label>'+
+    const details='<details class="assetitem" '+(editing||reviewing?'open':'')+'><summary>Date and category</summary><div class="fields">'+
+      dateField('day','Transaction date',entry?.day||today,{max:today})+
       '<label>Category (optional)<select name="category"><option value="">Uncategorized</option>'+
       choices.map(c=>'<option value="'+safe(c)+'" '+(c===entry?.category?'selected':'')+'>'+safe(c)+'</option>').join('')+
       '<option value="">Add a custom category…</option></select></label>'+
-      '<label hidden>Custom category<input name="custom_category" maxlength="80" disabled></label></details>';
+      '<label hidden>Custom category<input name="custom_category" maxlength="80" disabled></label></div></details>';
     modal(editing?'Edit expense':reviewing?'Review expense':'Add expense',
       field('note','Expense name','text',entry?.note,'maxlength="500"')+
-      '<div class="amount-field"><label for="expense-amount">Amount (IDR)</label><div class="amount-controls">'+
-      '<input id="expense-amount" name="amount" type="number" step="1" value="'+safe(entry?.amount)+'" required>'+
-      '<button type="button" class="btn" aria-label="+000, add three zeros">+000</button>'+
-      '<button type="button" class="btn" aria-pressed="false">Refund</button></div></div>'+
+      field('amount','Amount (IDR)','number',entry?.amount,'step="1"')+
       funding+details+
       (editing?btn('delete-expense','Remove expense','smallbtn',id):''),reviewing?'approve':'expense','Save expense',
       form=>({...(entry?{id}:{}),budget_id:form.elements.budget_id.value||null,category:form.elements.custom_category.value.trim()||form.elements.category.value||'Uncategorized'}));
-    const amount=dialog.querySelector('#expense-amount');
-    const [addZeros,refund]=dialog.querySelectorAll('.amount-controls button');
-    function updateAmountButtons(){
-      addZeros.disabled=!amount.validity.valid;
-      refund.setAttribute('aria-pressed',String(amount.value.startsWith('-')));
-    }
-    amount.addEventListener('input',updateAmountButtons);
-    updateAmountButtons();
-    for(const button of [addZeros,refund]){
-      button.onmousedown=event=>{if(document.activeElement===amount)event.preventDefault()};
-      button.onclick=()=>{
-        if(button===addZeros)amount.value+='000';
-        else amount.value=amount.value.startsWith('-')?amount.value.slice(1):'-'+amount.value;
-        amount.dispatchEvent(new Event('input',{bubbles:true}));
-      };
-    }
-    const dateInput=dialog.querySelector('input[name=day]');
-    dateInput.oninput=dateInput.onchange=()=>{
-      dialog.querySelector('.expense-date time').textContent=dateInput.value?
-        pretty(dateInput.value)+' '+dateInput.value.slice(0,4):'Choose date';
-    };
     const categoryPicker=dialog.querySelector('select[name="category"]');
     const customCategory=dialog.querySelector('input[name="custom_category"]');
     categoryPicker.onchange=()=>{

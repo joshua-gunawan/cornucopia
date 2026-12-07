@@ -55,11 +55,6 @@ button:disabled{background:var(--border);color:var(--secondary);border-color:var
 .fields,.import form{display:grid;gap:var(--s3)}label{color:var(--ink);font-size:var(--type-label)}.fields label{display:grid;gap:var(--s1)}
 /* iOS Safari zooms on focus when the field font is smaller than 16px. */
 input,textarea,select{width:100%;min-height:44px;border:1px solid var(--field-border);border-radius:var(--control);padding:var(--s2) var(--s3);background:var(--surface);font-size:max(16px,1rem)}
-.amount-field{display:grid;gap:var(--s1)}
-.amount-controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--s2)}
-.amount-controls .btn{min-width:44px;padding-inline:var(--s2)}
-.amount-controls .btn[aria-pressed="true"]{color:var(--action);background:var(--tint);border-color:var(--action)}
-.amount-controls .btn:disabled{cursor:default}
 textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-height:44px;padding:var(--s2) 0}
 .import main{max-width:680px;margin:auto;padding:var(--s12) var(--s6)}.import header,.import article,.import details{margin-top:var(--s6)}.import p{color:var(--secondary);margin-top:var(--s2)}.import header{margin-bottom:var(--s8)}.import label{display:block}.import textarea{margin-block:var(--s2)}.import form{margin-top:var(--s6)}.import a{color:var(--action)}.import #status:not(:empty){background:var(--tint);color:var(--ink);padding:var(--s3);border-radius:var(--control)}.import code{display:block}
 @media(max-width:900px){.content{padding:var(--s8) var(--s6)}.grid{grid-template-columns:1fr}.sidebar{padding-inline:var(--s2)}}
@@ -70,8 +65,14 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
  #app main{display:block}.sidebar{position:fixed;z-index:4;height:auto}.sidebar nav{grid-template-columns:repeat(5,minmax(max-content,1fr));gap:0}.sidebar footer{display:none}.navitem{flex-direction:column;justify-content:center;gap:var(--s1);font-size:var(--type-label);padding:var(--s2) 0}.content{padding:var(--s6) var(--s4)}.content>header{margin-bottom:var(--s6);flex-wrap:wrap}.content>header .action{padding-inline:var(--s3)}.hero,.card{padding:var(--s4)}.hero{padding:var(--s6)}.stats,.grid,.stack{gap:var(--s3)}.metric{display:grid;gap:var(--s2)}.metric .glyph{width:36px;height:36px}.stats>.card{padding:var(--s4)}.herofoot{gap:var(--s1)}.import main{padding:var(--s6) var(--s4)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.incomeplan{border-bottom:1px solid var(--border);padding-bottom:var(--s4);margin-bottom:var(--s4)}
-.incomeplan p,.incomeplan .sectionbuttons{margin-top:var(--s2)}
+.incomeplan{display:grid;gap:var(--s3);border-bottom:1px solid var(--border);padding-bottom:var(--s3);margin-bottom:var(--s2)}
+.incomeplan p{margin-top:var(--s1)}
+.income-entries{margin:0;padding:0;list-style:none}
+.income-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--s2);
+ min-height:44px;padding-block:var(--s1);border-top:1px solid var(--border);color:var(--secondary);font-size:var(--type-label)}
+.income-entry>span{overflow-wrap:anywhere}
+.income-entry-actions{display:flex;align-items:center;gap:var(--s2);color:var(--ink)}
+.income-entry-actions .smallbtn{min-width:44px}
 
 .app-bar{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:var(--s2);min-height:var(--app-bar-height);padding:calc(var(--safe-top) + var(--s1)) max(var(--s4),var(--safe-right)) var(--s1) max(var(--s4),var(--safe-left));background:var(--page);border-bottom:1px solid var(--border)}
 .app-bar .brand{padding:0;white-space:nowrap}
@@ -113,7 +114,6 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 
 .pocket-grid{align-items:start;gap:16px}
 .pocket-grid .card{padding:16px}
-.pocket-grid .incomeplan{margin-bottom:8px;padding-bottom:12px}
 .pocket-grid .topline{gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .pocket-row{border-bottom:1px solid var(--border)}
 .pocket-row summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
@@ -184,17 +184,17 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .allocation-entry textarea{min-height:44px;min-width:0}
 
 .suggestion-tools{display:flex;flex-wrap:wrap;gap:var(--s2);margin-bottom:var(--s3)}
-.expense-date{display:block;min-width:0;max-width:100%}
-.expense-date-text{display:none}
+.date-field{display:block;min-width:0;max-width:100%}
+.date-field-text{display:none}
 @media(max-width:680px){
  .month-nav .month-trigger{min-width:70px;padding-inline:var(--s1)}
 }
 @media(max-width:680px), (pointer:coarse){
- .expense-date{position:relative;overflow:hidden;min-height:44px;border:1px solid var(--field-border);border-radius:var(--control);background:var(--surface)}
- .expense-date:focus-within{outline:3px solid var(--action);outline-offset:3px}
- .expense-date-text{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:42px;padding-inline:var(--s3);font-size:var(--type-body);pointer-events:none}
- .expense-date input[type="date"]{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0}
- .expense-date input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0}
+ .date-field{position:relative;overflow:hidden;min-height:44px;border:1px solid var(--field-border);border-radius:var(--control);background:var(--surface)}
+ .date-field:focus-within{outline:3px solid var(--action);outline-offset:3px}
+ .date-field-text{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:42px;padding-inline:var(--s3);font-size:var(--type-body);pointer-events:none}
+ .date-field input[type="date"]{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0}
+ .date-field input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0}
 }
 
 .trend-plot{display:block;width:100%;height:auto;max-height:200px;margin:var(--s3) 0}

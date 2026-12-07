@@ -53,7 +53,13 @@ button:disabled{background:var(--border);color:var(--secondary);border-color:var
 .pill{min-height:36px;min-width:44px;padding-block:var(--s1);border-radius:999px}.pill.selected{border-color:var(--action)}.msg{background:var(--error-bg);color:var(--danger);padding:var(--s3);border-radius:var(--control);margin-block:var(--s2)}.msg:empty{display:none}
 .modal{color:var(--ink);width:min(460px,calc(100% - 32px));max-height:92dvh}.modal::backdrop{background:rgb(23 38 60 / .52)}
 .fields,.import form{display:grid;gap:var(--s3)}label{color:var(--ink);font-size:var(--type-label)}.fields label{display:grid;gap:var(--s1)}
-input,textarea,select{width:100%;min-height:44px;border:1px solid var(--field-border);border-radius:var(--control);padding:var(--s2) var(--s3);background:var(--surface);font-size:var(--type-body)}
+/* iOS Safari zooms on focus when the field font is smaller than 16px. */
+input,textarea,select{width:100%;min-height:44px;border:1px solid var(--field-border);border-radius:var(--control);padding:var(--s2) var(--s3);background:var(--surface);font-size:max(16px,1rem)}
+.amount-field{display:grid;gap:var(--s1)}
+.amount-controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--s2)}
+.amount-controls .btn{min-width:44px;padding-inline:var(--s2)}
+.amount-controls .btn[aria-pressed="true"]{color:var(--action);background:var(--tint);border-color:var(--action)}
+.amount-controls .btn:disabled{cursor:default}
 textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-height:44px;padding:var(--s2) 0}
 .import main{max-width:680px;margin:auto;padding:var(--s12) var(--s6)}.import header,.import article,.import details{margin-top:var(--s6)}.import p{color:var(--secondary);margin-top:var(--s2)}.import header{margin-bottom:var(--s8)}.import label{display:block}.import textarea{margin-block:var(--s2)}.import form{margin-top:var(--s6)}.import a{color:var(--action)}.import #status:not(:empty){background:var(--tint);color:var(--ink);padding:var(--s3);border-radius:var(--control)}.import code{display:block}
 @media(max-width:900px){.content{padding:var(--s8) var(--s6)}.grid{grid-template-columns:1fr}.sidebar{padding-inline:var(--s2)}}

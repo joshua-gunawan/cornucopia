@@ -816,10 +816,30 @@ function client(installNumbers){
       '<option value="">Add a custom category…</option></select></label>'+
       '<label hidden>Custom category<input name="custom_category" maxlength="80" disabled></label></details>';
     modal(editing?'Edit expense':reviewing?'Review expense':'Add expense',
-      field('amount','Amount (IDR, negative for refunds)','number',entry?.amount,'step="1" autofocus')+
-      field('note','Expense name','text',entry?.note,'maxlength="500"')+funding+details+
+      field('note','Expense name','text',entry?.note,'maxlength="500"')+
+      '<div class="amount-field"><label for="expense-amount">Amount (IDR)</label><div class="amount-controls">'+
+      '<input id="expense-amount" name="amount" type="number" step="1" value="'+safe(entry?.amount)+'" required>'+
+      '<button type="button" class="btn" aria-label="+000, add three zeros">+000</button>'+
+      '<button type="button" class="btn" aria-pressed="false">Refund</button></div></div>'+
+      funding+details+
       (editing?btn('delete-expense','Remove expense','smallbtn',id):''),reviewing?'approve':'expense','Save expense',
       form=>({...(entry?{id}:{}),budget_id:form.elements.budget_id.value||null,category:form.elements.custom_category.value.trim()||form.elements.category.value||'Uncategorized'}));
+    const amount=dialog.querySelector('#expense-amount');
+    const [addZeros,refund]=dialog.querySelectorAll('.amount-controls button');
+    function updateAmountButtons(){
+      addZeros.disabled=!amount.validity.valid;
+      refund.setAttribute('aria-pressed',String(amount.value.startsWith('-')));
+    }
+    amount.addEventListener('input',updateAmountButtons);
+    updateAmountButtons();
+    for(const button of [addZeros,refund]){
+      button.onmousedown=event=>{if(document.activeElement===amount)event.preventDefault()};
+      button.onclick=()=>{
+        if(button===addZeros)amount.value+='000';
+        else amount.value=amount.value.startsWith('-')?amount.value.slice(1):'-'+amount.value;
+        amount.dispatchEvent(new Event('input',{bubbles:true}));
+      };
+    }
     const dateInput=dialog.querySelector('input[name=day]');
     dateInput.oninput=dateInput.onchange=()=>{
       dialog.querySelector('.expense-date time').textContent=dateInput.value?

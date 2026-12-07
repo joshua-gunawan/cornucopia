@@ -16,6 +16,21 @@ This deployment starts with a separate database. The original Sites app and its 
 ## Checks
 Run npm test and npm run build. Quick Add and alert parsing use ordinary code, with no model endpoint or API key.
 
+## UI spacing
+
+Use the shared 4, 8, 12, 16, 24, 32, and 48 px scale in [theme.css](theme.css). Component tokens set the recurring distances.
+
+| Use | Token | Desktop | Mobile |
+| --- | --- | ---: | ---: |
+| Compact row padding, top and bottom | `--space-row-block` | 4 px | 4 px |
+| Gap between columns in a compact row | `--space-row-gap` | 8 px | 8 px |
+| Gap between form fields | `--space-form-gap` | 12 px | 12 px |
+| Standard card padding | `--space-card-padding` | 24 px | 16 px |
+| Gap between dashboard cards | `--space-section-gap` | 24 px | 12 px |
+| Gap between filter chips | `--space-chip-gap` | 4 px | 4 px |
+
+Recent expenses and Transactions share the expense row. Transaction text can wrap when it needs more room. Reuse `.chip-strip` for filters that should stay on one line and scroll inside their container.
+
 ## Import a reviewed month
 Run the importer on your computer from this checkout with Node 24 and `npm ci`. Set the destination database URL and token in the ignored .env file. Open the app once as the intended Google user and create any missing pockets first. Keep financial CSVs outside the repo.
 

@@ -64,18 +64,13 @@ function client(installNumbers){
     return '<div class="spread bartext"><span>Pocket</span><span>Remaining</span></div>'+pockets.map((b,i)=>reordering?pocketOrderRow(b,i,pockets):budgetRow(b,editable)).join('');
   }
 
-  function expenseRow(x,compact=false){
+  function expenseRow(x,preview=false){
     const name=x.note||x.category;
     const details=pretty(x.day)+' · '+(getBudget(x.budget_id)?.name||'Budget')+' · '+x.category;
-    if(compact){
-      const label='<span class="recent-expense-copy"><strong>'+safe(name)+'</strong><small>'+safe(details)+'</small></span>';
-      return '<div class="row expense-row recent-expense">'+
-        (x.mine?btn('edit-expense',label+icon('edit')+'<span class="sr">Edit expense</span>','plain',x.id):'<div>'+label+'</div>')+
-        '<strong>'+fmt(x.amount)+'</strong></div>';
-    }
-    return '<div class="row expense-row"><div><strong>'+
-      (x.mine?btn('edit-expense',safe(name)+' '+icon('edit'),'plain',x.id):safe(name))+
-      '</strong><small>'+safe(details)+'</small></div><strong>'+fmt(x.amount)+'</strong></div>';
+    const label='<span class="expense-copy"><strong>'+safe(name)+'</strong><small>'+safe(details)+'</small></span>';
+    return '<div class="row expense-row'+(preview?' expense-preview':'')+'">'+
+      (x.mine?btn('edit-expense',label+icon('edit')+'<span class="sr">Edit expense</span>','plain',x.id):label)+
+      '<strong>'+fmt(x.amount)+'</strong></div>';
   }
   function home(){const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||data.budgets.find(b=>b.name.toLowerCase()==='daily expense');const closed=data.cycle.end<data.cycle.today;const days=Math.max(1,Math.round((Date.parse(data.cycle.end)-Date.parse(data.cycle.start>data.cycle.today?data.cycle.start:data.cycle.asOf))/86400000)+1);return '<div class="grid overview-top"><section class="hero allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+'</h2><div class="big">'+(daily?fmt(closed?balance(daily):Math.max(0,Math.floor(balance(daily)/days))):'—')+'</div><p class="detail">'+(daily?fmt(balance(daily))+(closed?' at cycle end':' left in Daily Expense · '+days+' days left'):'Set Daily Expense in Budgets to see your allowance.')+'</p><div class="herofoot">'+(data.cycle.isCurrent?btn('inbox','Review suggestions ('+data.suggestions.length+')','quiet'):btn('inbox','Review suggestions','quiet'))+'</div></section>'+dailySpendingChart(daily)+'</div><div class="grid">'+card(top('Budget usage',btn('budgets','View all','smallbtn'))+(data.budgets.length?pocketList(data.budgets.slice(0,4),false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets'))))+card(top('Recent expenses',btn('expenses','View all','smallbtn'))+(data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4).map(x=>expenseRow(x,true)).join('')||empty('Expenses you record this month will appear here.')))+'</div>'}
   const dayMs=86400000;
@@ -282,10 +277,10 @@ function client(installNumbers){
     const prior=data.previousExpenses.filter(x=>inExpenseScope(x)&&x.day<=compareThrough);
     const categories=[...new Set(rows.map(x=>x.category))].sort((a,b)=>a.localeCompare(b));
     const filtered=rows.filter(x=>!category||x.category===category).sort((a,b)=>b.day.localeCompare(a.day));
-    const chips=categories.length?'<div class="transaction-filters" role="group" aria-label="Transaction category">'+
+    const chips=categories.length?'<div class="chip-strip transaction-filters" role="group" aria-label="Transaction category">'+
       expenseChip('category','','All categories',!category)+categories.map(name=>expenseChip('category',name,name,category===name)).join('')+'</div>':'';
     const breakdown=elapsed?expenseBreakdown(current,prior,compareThrough):empty('This cycle hasn’t started.');
-    return '<div class="filters" role="group" aria-label="Expense scope">'+
+    return '<div class="chip-strip filters" role="group" aria-label="Expense scope">'+
       ['All','Personal','Shared'].map(s=>expenseChip('scope',s,s,scope===s)).join('')+'</div>'+
       '<div class="stats">'+metric('Confirmed spending',fmt(sum(rows,x=>x.amount)),'expenses')+
       metric('Transactions',String(rows.length),'budgets',true)+'</div><div class="grid">'+
@@ -484,6 +479,7 @@ function client(installNumbers){
    history.replaceState(null,'',location.pathname+query()+location.hash);draw();refresh();
   }
   function draw(){
+    const categoryScroll=root.querySelector('.transaction-filters')?.scrollLeft;
     const nav=Object.entries(tabs).map(([key,label])=>btn(key,icon(key)+'<span>'+label+'</span>','navitem '+(tab===key?'active':''))).join('');
     const capture=['expense','Add expense'];
     const primary={home:capture,budgets:['budget','New budget'],expenses:capture,assets:['snapshot','Record snapshot'],inbox:capture}[tab];
@@ -504,6 +500,8 @@ function client(installNumbers){
       (loadError?'<div class="msg" role="alert">'+safe(loadError)+' '+(signInRequired?
         '<a class="smallbtn" href="/auth/login">Sign in</a>':btn('retry','Retry','smallbtn'))+'</div>':'')+
       (data?({home,budgets,expenses,assets,inbox})[tab]():(loadError?'':'<p role="status">Loading your workspace…</p>'))+'</div></main>';
+    const categoryStrip=root.querySelector('.transaction-filters');
+    if(categoryStrip&&categoryScroll)categoryStrip.scrollLeft=categoryScroll;
   }
   async function refresh(){
     const seq=++loaded;
@@ -869,7 +867,11 @@ function client(installNumbers){
     root.querySelector('.amount-toggle').focus({preventScroll:true});
     return;
   }if(cmd==='retry'){refresh();return}if(cmd==='close'){dialog.close();return}if(cmd==='scope'||cmd==='category'){
-    if(cmd==='scope'){scope=id;category=''}
+    if(cmd==='scope'){
+      scope=id;category='';
+      const categoryStrip=root.querySelector('.transaction-filters');
+      if(categoryStrip)categoryStrip.scrollLeft=0;
+    }
     else category=id;
     draw();
     root.querySelector('[data-cmd="'+cmd+'"][aria-pressed="true"]')?.focus({preventScroll:true});
@@ -886,7 +888,7 @@ function client(installNumbers){
     if(pullRefreshing)return;
     resetPull();
     if(window.scrollY>1||dialog.open||e.touches.length!==1||
-      !root.contains(e.target)||e.target.closest('button,a,input,select,textarea,summary,.drag-pocket'))return;
+      !root.contains(e.target)||e.target.closest('button,a,input,select,textarea,summary,.drag-pocket,.chip-strip'))return;
     pullStart={x:e.touches[0].clientX,y:e.touches[0].clientY};
   },{passive:true});
   window.addEventListener('touchmove',e=>{

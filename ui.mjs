@@ -6,7 +6,7 @@ function client(installNumbers){
   const tabs={home:'Overview',budgets:'Budgets',expenses:'Expenses',assets:'Assets',inbox:'Suggestions'};
   const root=document.querySelector('#app'), dialog=document.querySelector('dialog');
   let data, loadError='', signInRequired=false, tab=location.hash.slice(1) in tabs?location.hash.slice(1):'home',scope='All',category='',loaded=0;
-  let selected=new URLSearchParams(location.search).get('cycle')||'';
+  let selected=new URLSearchParams(location.search).get('cycle')||'',spendingDay='';
   if(!/^\d{4}-\d{2}-01$/.test(selected))selected='';
   const query=()=>selected?'?cycle='+selected:'';
   const numeric=value=>Number(String(value).replaceAll('.','').replace(',','.'));
@@ -76,17 +76,17 @@ function client(installNumbers){
   const dayMs=86400000;
   const addDays=(day,count)=>new Date(Date.parse(day)+dayMs*count).toISOString().slice(0,10);
   const cycleDays=(start,end)=>Math.max(0,Math.round((Date.parse(end)-Date.parse(start))/dayMs)+1);
-  const chartX=(index,last)=>49+343*index/Math.max(1,last);
+  const chartX=(index,last,right=392)=>49+(right-49)*index/Math.max(1,last);
   function trendScale(values){
     const min=amountsHidden?0:Math.min(0,...values);
     const max=amountsHidden?1:Math.max(1,...values);
     return {min,max,y:value=>115-104*(value-min)/(max-min)};
   }
-  function trendFrame(label,scale,ticks,marks){
+  function trendFrame(label,scale,ticks,marks,{right=392,sideAxis=''}={}){
     const grid=amountsHidden?[]:scale.min<0?[scale.min,0,scale.max]:[0,scale.max/2,scale.max];
     return '<svg class="trend-plot" viewBox="0 0 400 140" role="img" aria-label="'+safe(label)+'">'+
-      grid.map(value=>'<path class="trend-grid" d="M49 '+scale.y(value)+'H392"/><text text-anchor="end" x="44" y="'+(scale.y(value)+3)+'">'+
-        compactNumber(value)+'</text>').join('')+(amountsHidden?'':marks)+
+      grid.map(value=>'<path class="trend-grid" d="M49 '+scale.y(value)+'H'+right+'"/><text text-anchor="end" x="44" y="'+(scale.y(value)+3)+'">'+
+        compactNumber(value)+'</text>').join('')+(amountsHidden?'':marks+sideAxis)+
       ticks.map(tick=>'<text x="'+tick.x+'" y="134" text-anchor="'+(tick.anchor||'middle')+'">'+safe(tick.label)+'</text>').join('')+'</svg>';
   }
   function trendLine(points,style){
@@ -99,6 +99,21 @@ function client(installNumbers){
     return '<div><dt>'+(style?'<i class="trend-key '+style+'" aria-hidden="true"></i>':'')+safe(label)+
       '</dt><dd>'+(value==null?'—':compactMoney(value))+'</dd></div>';
   }
+  function spendingPlot(chart,amounts,start,length,right){
+    if(amountsHidden||!amounts.length)return chart;
+    const step=(right-49)/length;
+    const days=amounts.map((amount,index)=>{
+      const day=addDays(start,index);
+      return {day,label:pretty(day)+' · Daily spend '+fmt(amount)};
+    });
+    const active=days.find(item=>item.day===spendingDay);
+    // The 400-unit SVG viewBox maps four horizontal units to one percent.
+    return '<div class="daily-plot" style="--days-start:'+((49+step/2)/4)+'%;--day-width:'+(step/4)+'%">'+chart+
+      '<div class="daily-days" role="group" aria-label="Daily spending by date. Use the left and right arrow keys to change day.">'+
+      days.map(({day,label},index)=>'<button type="button" data-spending-day="'+day+'" aria-label="'+safe(label)+
+        '" aria-pressed="'+(day===active?.day)+'" tabindex="'+((active?day===active.day:index===0)?0:-1)+'"></button>').join('')+
+      '</div><output class="daily-tooltip"'+(active?'':' hidden')+'>'+safe(active?.label)+'</output></div>';
+  }
   function dailySpendingChart(daily){
     const {start,end,asOf,today,previous}=data.cycle;
     const title=top('Daily Expense trend');
@@ -106,21 +121,27 @@ function client(installNumbers){
     const priorEnd=addDays(start,-1);
     const priorCutoff=priorEnd<today?priorEnd:today;
     const length=Math.max(cycleDays(start,end),cycleDays(previous,priorEnd));
-    function cumulative(expenses,first,last){
+    function dailyAmounts(expenses,first,last){
       const byDay=new Map();
       for(const entry of expenses){
         if(String(entry.budget_id)!==String(daily.id)||entry.day<first||entry.day>last)continue;
         byDay.set(entry.day,(byDay.get(entry.day)||0)+Number(entry.amount));
       }
-      let total=0;
-      return [0,...Array.from({length:cycleDays(first,last)},(_,index)=>total+=byDay.get(addDays(first,index))||0)];
+      return Array.from({length:cycleDays(first,last)},(_,index)=>byDay.get(addDays(first,index))||0);
     }
-    const selected=cumulative(data.expenses,start,asOf);
-    const prior=cumulative(data.previousExpenses,previous,priorCutoff);
-    const elapsed=selected.length-1;
+    function cumulative(amounts){
+      const series=[0];
+      for(const amount of amounts)series.push(series.at(-1)+amount);
+      return series;
+    }
+    const amounts=dailyAmounts(data.expenses,start,asOf);
+    const selected=cumulative(amounts);
+    const prior=cumulative(dailyAmounts(data.previousExpenses,previous,priorCutoff));
+    const elapsed=amounts.length;
     const comparisonDay=Math.min(elapsed,prior.length-1);
+    const right=elapsed&&!amountsHidden?350:392;
     const scale=trendScale([...selected,...prior]);
-    const points=series=>series.length>1?series.map((value,index)=>[chartX(index,length),scale.y(value)]):[];
+    const points=series=>series.length>1?series.map((value,index)=>[chartX(index,length,right),scale.y(value)]):[];
     function filledLine(series,style){
       if(!series.length)return '';
       const baseline=scale.y(0);
@@ -128,15 +149,32 @@ function client(installNumbers){
       return '<polygon class="spending-fill '+style+'" points="'+area.map(point=>point.join(',')).join(' ')+'"/>'+
         trendLine(series,style);
     }
-    const marks=filledLine(points(prior),'trend-previous')+filledLine(points(selected),'trend-current');
-    const ticks=[1,7,14,21,length].map(day=>({x:chartX(day,length),label:'Day '+day,anchor:day===length?'end':undefined}));
+    let bars='',sideAxis='';
+    if(elapsed&&!amountsHidden){
+      const dailyScale=trendScale(amounts);
+      const baseline=dailyScale.y(0);
+      const width=(right-49)/length*.6;
+      bars=amounts.map((value,index)=>value===0?'':'<rect class="daily-bar" x="'+
+        (chartX(index+1,length,right)-width/2)+'" y="'+Math.min(dailyScale.y(value),baseline)+'" width="'+width+
+        '" height="'+Math.abs(dailyScale.y(value)-baseline)+'"/>').join('');
+      const levels=dailyScale.min<0?[dailyScale.min,dailyScale.max]:[0,dailyScale.max];
+      if(dailyScale.min<0&&baseline>23&&baseline<103)levels.push(0);
+      sideAxis=levels.map(value=>'<text class="daily-axis" x="'+(right+8)+'" y="'+(dailyScale.y(value)+3)+'">'+
+        compactNumber(value)+'</text>').join('');
+      if(Math.abs(baseline-scale.y(0))>1)bars='<path class="daily-baseline" d="M49 '+baseline+'H'+right+'"/>'+bars;
+    }
+    const marks=filledLine(points(prior),'trend-previous')+bars+filledLine(points(selected),'trend-current');
+    const ticks=[1,7,14,21,length].map(day=>({x:chartX(day,length,right),label:'Day '+day,anchor:day===length?'end':undefined}));
     const currentLabel=elapsed?'Selected cycle · '+pretty(asOf):'Selected cycle';
     const compareLabel=comparisonDay?'Previous cycle · '+pretty(addDays(previous,comparisonDay-1)):'Previous cycle · same day';
-    return card(title+'<p class="muted">Cumulative pocket spending by cycle day, after refunds.</p>'+
-      trendFrame('Cumulative Daily Expense spending for the selected and previous budget cycles',scale,ticks,marks)+
+    const chart=trendFrame('Cumulative Daily Expense lines and daily net spending bars for the selected cycle',scale,ticks,marks,{right,sideAxis});
+    const axes=amountsHidden?'':'<div class="daily-axes"><span>Cumulative (Rp)</span>'+
+      (elapsed?'<span><i class="trend-key daily-key" aria-hidden="true"></i>Daily spend (Rp)</span>':'')+'</div>';
+    return card(title+'<p class="muted">'+(elapsed&&!amountsHidden?'Tap a day to see its net spending.':'Cumulative pocket spending by cycle day, after refunds.')+'</p>'+
+      '<div class="daily-chart">'+axes+spendingPlot(chart,amounts,start,length,right)+'</div>'+
       '<dl class="trend-values">'+trendValue(currentLabel,elapsed?selected.at(-1):null,'trend-current')+
       trendValue(compareLabel,comparisonDay?prior[comparisonDay]:null,'trend-previous')+
-      trendValue(priorCutoff===priorEnd?'Previous cycle · total':'Previous cycle · to date',prior.length>1?prior.at(-1):null)+'</dl>');
+      trendValue(data.cycle.isCurrent?'Avg daily spend · MTD':'Avg daily spend · cycle',elapsed?selected.at(-1)/elapsed:null)+'</dl>');
   }
   const personalIncome=()=>sum(data.incomes.filter(e=>e.mine&&e.scope==='personal'),e=>e.amount);
   function incomePanel(){
@@ -475,11 +513,12 @@ function client(installNumbers){
     dialog.showModal();
   }
   function switchMonth(next){
-   selected=next;category='';selectedAssetMonth='';data=null;loadError='';signInRequired=false;
+   selected=next;category='';selectedAssetMonth='';spendingDay='';data=null;loadError='';signInRequired=false;
    history.replaceState(null,'',location.pathname+query()+location.hash);draw();refresh();
   }
   function draw(){
     const categoryScroll=root.querySelector('.transaction-filters')?.scrollLeft;
+    const focusedDay=document.activeElement?.matches('.daily-days button');
     const nav=Object.entries(tabs).map(([key,label])=>btn(key,icon(key)+'<span>'+label+'</span>','navitem '+(tab===key?'active':''))).join('');
     const capture=['expense','Add expense'];
     const primary={home:capture,budgets:['budget','New budget'],expenses:capture,assets:['snapshot','Record snapshot'],inbox:capture}[tab];
@@ -502,6 +541,7 @@ function client(installNumbers){
       (data?({home,budgets,expenses,assets,inbox})[tab]():(loadError?'':'<p role="status">Loading your workspace…</p>'))+'</div></main>';
     const categoryStrip=root.querySelector('.transaction-filters');
     if(categoryStrip&&categoryScroll)categoryStrip.scrollLeft=categoryScroll;
+    if(focusedDay)root.querySelector('.daily-days button[tabindex="0"]')?.focus({preventScroll:true});
   }
   async function refresh(){
     const seq=++loaded;
@@ -850,6 +890,33 @@ function client(installNumbers){
 
   }
   function csv(kind){const rows=kind==='assets'?data.assets:data.expenses.filter(inExpenseScope).filter(x=>!category||x.category===category).map(x=>({...x,budget:getBudget(x.budget_id)?.name,scope:getBudget(x.budget_id)?.scope}));const keys=kind==='assets'?['day','name','platform','kind','classification','currency','quantity','price','fx','dep_end','residual']:['day','note','category','budget','scope','amount'];const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const blob=new Blob(['\ufeff'+[keys,...rows.map(r=>keys.map(k=>r[k]))].map(a=>a.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cornucopia-'+kind+'-'+data.cycle.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+  function showDailySpend(button,visible){
+    spendingDay=visible?button.dataset.spendingDay:'';
+    for(const day of button.parentElement.children){
+      day.tabIndex=day===button?0:-1;
+      day.setAttribute('aria-pressed',String(day===button&&visible));
+    }
+    const tooltip=button.closest('.daily-plot').querySelector('.daily-tooltip');
+    tooltip.hidden=!visible;
+    tooltip.textContent=visible?button.getAttribute('aria-label'):'';
+  }
+  root.addEventListener('click',event=>{
+    const button=event.target.closest('[data-spending-day]');
+    if(button)showDailySpend(button,spendingDay!==button.dataset.spendingDay);
+  });
+  root.addEventListener('keydown',event=>{
+    const button=event.target.closest('[data-spending-day]');
+    if(!button)return;
+    const days=button.parentElement;
+    const next={ArrowLeft:button.previousElementSibling,ArrowRight:button.nextElementSibling,
+      Home:days.firstElementChild,End:days.lastElementChild};
+    if(event.key==='Escape')showDailySpend(button,false);
+    if(!Object.hasOwn(next,event.key))return;
+    event.preventDefault();
+    const day=next[event.key]||button;
+    showDailySpend(day,true);
+    day.focus({preventScroll:true});
+  });
   root.addEventListener('change',event=>{
     if(!event.target.matches('[data-asset-month]'))return;
     selectedAssetMonth=event.target.value;

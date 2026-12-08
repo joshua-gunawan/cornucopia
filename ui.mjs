@@ -77,10 +77,19 @@ function client(installNumbers){
   const addDays=(day,count)=>new Date(Date.parse(day)+dayMs*count).toISOString().slice(0,10);
   const cycleDays=(start,end)=>Math.max(0,Math.round((Date.parse(end)-Date.parse(start))/dayMs)+1);
   const chartX=(index,last,right=392)=>49+(right-49)*index/Math.max(1,last);
+  const trendTop=11,trendBottom=115;
   function trendScale(values){
     const min=amountsHidden?0:Math.min(0,...values);
     const max=amountsHidden?1:Math.max(1,...values);
-    return {min,max,y:value=>115-104*(value-min)/(max-min)};
+    return {min,max,y:value=>trendBottom-(trendBottom-trendTop)*(value-min)/(max-min)};
+  }
+  function dailyLogScale(amounts){
+    const min=Math.min(0,...amounts),max=Math.max(0,...amounts);
+    // The signed transform keeps zero and net refunds on the same axis as spending.
+    const log=value=>Math.sign(value)*Math.log1p(Math.abs(value)/1000);
+    const low=log(min),span=log(max)-low;
+    const height=(trendBottom-trendTop)/2;
+    return {min,max,y:value=>span?trendBottom-height*(log(value)-low)/span:trendBottom};
   }
   function trendFrame(label,scale,ticks,marks,{right=392,sideAxis=''}={}){
     const grid=amountsHidden?[]:scale.min<0?[scale.min,0,scale.max]:[0,scale.max/2,scale.max];
@@ -142,34 +151,38 @@ function client(installNumbers){
     const right=elapsed&&!amountsHidden?350:392;
     const scale=trendScale([...selected,...prior]);
     const points=series=>series.length>1?series.map((value,index)=>[chartX(index,length,right),scale.y(value)]):[];
-    function filledLine(series,style){
+    function filledArea(series,style){
       if(!series.length)return '';
       const baseline=scale.y(0);
       const area=[[series[0][0],baseline],...series,[series.at(-1)[0],baseline]];
-      return '<polygon class="spending-fill '+style+'" points="'+area.map(point=>point.join(',')).join(' ')+'"/>'+
-        trendLine(series,style);
+      return '<polygon class="spending-fill '+style+'" points="'+area.map(point=>point.join(',')).join(' ')+'"/>';
     }
     let bars='',sideAxis='';
     if(elapsed&&!amountsHidden){
-      const dailyScale=trendScale(amounts);
+      const dailyScale=dailyLogScale(amounts);
       const baseline=dailyScale.y(0);
       const width=(right-49)/length*.6;
       bars=amounts.map((value,index)=>value===0?'':'<rect class="daily-bar" x="'+
         (chartX(index+1,length,right)-width/2)+'" y="'+Math.min(dailyScale.y(value),baseline)+'" width="'+width+
         '" height="'+Math.abs(dailyScale.y(value)-baseline)+'"/>').join('');
-      const levels=dailyScale.min<0?[dailyScale.min,dailyScale.max]:[0,dailyScale.max];
-      if(dailyScale.min<0&&baseline>23&&baseline<103)levels.push(0);
+      const levels=dailyScale.min===dailyScale.max?[0]:[dailyScale.min,dailyScale.max];
+      if(dailyScale.min<0&&dailyScale.max>0&&baseline-dailyScale.y(dailyScale.max)>=14){
+        if(dailyScale.y(dailyScale.min)-baseline<14)levels[0]=0;
+        else levels.push(0);
+      }
       sideAxis=levels.map(value=>'<text class="daily-axis" x="'+(right+8)+'" y="'+(dailyScale.y(value)+3)+'">'+
         compactNumber(value)+'</text>').join('');
       if(Math.abs(baseline-scale.y(0))>1)bars='<path class="daily-baseline" d="M49 '+baseline+'H'+right+'"/>'+bars;
     }
-    const marks=filledLine(points(prior),'trend-previous')+bars+filledLine(points(selected),'trend-current');
+    const priorPoints=points(prior),selectedPoints=points(selected);
+    const marks=filledArea(priorPoints,'trend-previous')+filledArea(selectedPoints,'trend-current')+bars+
+      trendLine(priorPoints,'trend-previous')+trendLine(selectedPoints,'trend-current');
     const ticks=[1,7,14,21,length].map(day=>({x:chartX(day,length,right),label:'Day '+day,anchor:day===length?'end':undefined}));
     const currentLabel=elapsed?'Selected cycle · '+pretty(asOf):'Selected cycle';
     const compareLabel=comparisonDay?'Previous cycle · '+pretty(addDays(previous,comparisonDay-1)):'Previous cycle · same day';
-    const chart=trendFrame('Cumulative Daily Expense lines and daily net spending bars for the selected cycle',scale,ticks,marks,{right,sideAxis});
+    const chart=trendFrame('Cumulative Daily Expense lines and logarithmic daily net spending bars for the selected cycle',scale,ticks,marks,{right,sideAxis});
     const axes=amountsHidden?'':'<div class="daily-axes"><span>Cumulative (Rp)</span>'+
-      (elapsed?'<span><i class="trend-key daily-key" aria-hidden="true"></i>Daily spend (Rp)</span>':'')+'</div>';
+      (elapsed?'<span><i class="trend-key daily-key" aria-hidden="true"></i>Daily spend (Rp, log)</span>':'')+'</div>';
     return card(title+'<p class="muted">'+(elapsed&&!amountsHidden?'Tap a day to see its net spending.':'Cumulative pocket spending by cycle day, after refunds.')+'</p>'+
       '<div class="daily-chart">'+axes+spendingPlot(chart,amounts,start,length,right)+'</div>'+
       '<dl class="trend-values">'+trendValue(currentLabel,elapsed?selected.at(-1):null,'trend-current')+

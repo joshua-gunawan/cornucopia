@@ -67,4 +67,6 @@ Each signed-in account can create and revoke its own relays in **Suggestions →
 
 The relay creates private drafts. Confirm each draft to post it as an expense. Review the inferred amount and merchant. Drafts use the Gmail receipt date in Jakarta time. Verification alerts or alerts without a recognized amount are skipped. The same Gmail message creates at most one draft per owner.
 
+If the trigger completes but creates no drafts, open its execution log. The `Bank alert relay` line shows the scan window and counts for Gmail matches, out-of-window messages, unparsed alerts, previously processed messages, and new drafts. To recheck labeled mail received in the last 24 hours, run `replayRecentBankAlerts` once from the editor. It uses the same deduplication and leaves the scheduled scan window intact. Save the latest `Code.gs` in the existing project to get these changes. The time-driven trigger runs the saved code.
+
 Existing relays configured through `GMAIL_SUGGESTION_*` or `GMAIL_MARIANNA_*` still work. New mappings are stored in the app database and require no Vercel variables. To retire a legacy relay, remove its Apps Script trigger after verifying its replacement.

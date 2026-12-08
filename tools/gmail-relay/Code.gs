@@ -71,18 +71,30 @@ function extractHtmlText(part) {
 }
 
 function relayBankAlerts() {
+  scanBankAlerts(false);
+}
+
+// Run from the editor to recheck recent mail without moving the scheduled scan window.
+function replayRecentBankAlerts() {
+  scanBankAlerts(true);
+}
+
+function scanBankAlerts(replay) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return;
+  if (!lock.tryLock(1000)) {
+    console.log('Bank alert relay skipped because another scan is running.');
+    return;
+  }
   try {
     const properties = PropertiesService.getScriptProperties();
     const {url, secret, label, mailbox} = relaySettings(properties);
-    const scanFrom = Number(properties.getProperty('SCAN_FROM'));
+    const cutoff = Date.now();
+    const scanFrom = replay ? cutoff - 86400000 : Number(properties.getProperty('SCAN_FROM'));
     if (!scanFrom) throw new Error('Run installBankAlertRelay first.');
     const gmailLabel = (Gmail.Users.Labels.list('me').labels || []).find(item => item.name === label);
     if (!gmailLabel) throw new Error('Create the configured label in the forwarding inbox.');
-    const cutoff = Date.now();
+    const counts = {listed: 0, outsideWindow: 0, unparsed: 0, alreadyProcessed: 0, created: 0};
     let pageToken;
-    let created = 0;
     do {
       const page = Gmail.Users.Messages.list('me', {
         labelIds: [gmailLabel.id],
@@ -91,9 +103,13 @@ function relayBankAlerts() {
         pageToken
       });
       for (const item of page.messages || []) {
+        counts.listed++;
         const message = Gmail.Users.Messages.get('me', item.id, {format: 'full'});
         const receivedAt = Number(message.internalDate);
-        if (receivedAt < scanFrom || receivedAt > cutoff) continue;
+        if (receivedAt < scanFrom || receivedAt > cutoff) {
+          counts.outsideWindow++;
+          continue;
+        }
         const text = extractPlainText(message.payload) || extractHtmlText(message.payload) || message.snippet || '';
         const response = UrlFetchApp.fetch(url, {
           method: 'post',
@@ -104,16 +120,25 @@ function relayBankAlerts() {
           muteHttpExceptions: true
         });
         const status = response.getResponseCode();
-        if (status === 422) continue;
+        if (status === 422) {
+          counts.unparsed++;
+          continue;
+        }
         if (status !== 200) throw new Error('Cornucopia relay returned HTTP ' + status);
-        if (JSON.parse(response.getContentText()).created) created++;
+        if (JSON.parse(response.getContentText()).created) counts.created++;
+        else counts.alreadyProcessed++;
       }
       pageToken = page.nextPageToken;
     } while (pageToken);
     // Re-scan the last hour to catch delayed Gmail indexing and label application.
     // Cornucopia deduplicates by message ID, so replay cannot create extra drafts.
-    properties.setProperty('SCAN_FROM', String(Math.max(scanFrom, cutoff - 3600000)));
-    console.log('Suggestions created: ' + created);
+    if (!replay) properties.setProperty('SCAN_FROM', String(Math.max(scanFrom, cutoff - 3600000)));
+    console.log('Bank alert relay ' + JSON.stringify({
+      mode: replay ? 'replay' : 'regular',
+      from: new Date(scanFrom).toISOString(),
+      through: new Date(cutoff).toISOString(),
+      ...counts
+    }));
   } finally {
     lock.releaseLock();
   }

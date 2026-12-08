@@ -104,8 +104,9 @@ function client(installNumbers){
     return '<polyline class="trend-line '+style+'" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'+
       '<circle class="trend-point '+style+'" cx="'+x+'" cy="'+y+'" r="3"/>';
   }
-  function trendValue(label,value,style=''){
+  function trendValue(label,value,style='',context=''){
     return '<div><dt>'+(style?'<i class="trend-key '+style+'" aria-hidden="true"></i>':'')+safe(label)+
+      (context?' <span class="trend-context">'+safe(context)+'</span>':'')+
       '</dt><dd>'+(value==null?'—':compactMoney(value))+'</dd></div>';
   }
   function spendingPlot(chart,amounts,start,length,right){
@@ -113,20 +114,23 @@ function client(installNumbers){
     const step=(right-49)/length;
     const days=amounts.map((amount,index)=>{
       const day=addDays(start,index);
-      return {day,label:pretty(day)+' · Daily spend '+fmt(amount)};
+      return {day,date:pretty(day),amount:fmt(amount)};
     });
     const active=days.find(item=>item.day===spendingDay);
     // The 400-unit SVG viewBox maps four horizontal units to one percent.
     return '<div class="daily-plot" style="--days-start:'+((49+step/2)/4)+'%;--day-width:'+(step/4)+'%">'+chart+
       '<div class="daily-days" role="group" aria-label="Daily spending by date. Use the left and right arrow keys to change day.">'+
-      days.map(({day,label},index)=>'<button type="button" data-spending-day="'+day+'" aria-label="'+safe(label)+
+      days.map(({day,date,amount},index)=>'<button type="button" data-spending-day="'+day+'" data-date="'+safe(date)+
+        '" data-amount="'+safe(amount)+'" aria-label="'+safe(date+' · Daily spend '+amount)+
         '" aria-pressed="'+(day===active?.day)+'" tabindex="'+((active?day===active.day:index===0)?0:-1)+'"></button>').join('')+
-      '</div><output class="daily-tooltip"'+(active?'':' hidden')+'>'+safe(active?.label)+'</output></div>';
+      '</div></div><div class="daily-inspector"><span class="daily-hint"'+(active?' hidden':'')+'>Tap a day for details</span>'+
+      '<output class="daily-tooltip"'+(active?'':' hidden')+'><span>'+safe(active?.date)+'</span> <strong>'+
+      safe(active?.amount)+'</strong></output></div>';
   }
   function dailySpendingChart(daily){
     const {start,end,asOf,today,previous}=data.cycle;
-    const title=top('Daily Expense trend');
-    if(!daily)return card(title+empty('Set a Daily Expense pocket to see its spending trend.'));
+    const title='<h2>Daily Expense trend</h2>';
+    if(!daily)return card(top('Daily Expense trend')+empty('Set a Daily Expense pocket to see its spending trend.'));
     const priorEnd=addDays(start,-1);
     const priorCutoff=priorEnd<today?priorEnd:today;
     const length=Math.max(cycleDays(start,end),cycleDays(previous,priorEnd));
@@ -164,7 +168,7 @@ function client(installNumbers){
       const width=(right-49)/length*.6;
       bars=amounts.map((value,index)=>value===0?'':'<rect class="daily-bar" x="'+
         (chartX(index+1,length,right)-width/2)+'" y="'+Math.min(dailyScale.y(value),baseline)+'" width="'+width+
-        '" height="'+Math.abs(dailyScale.y(value)-baseline)+'"/>').join('');
+        '" height="'+Math.abs(dailyScale.y(value)-baseline)+'" rx="2"/>').join('');
       const levels=dailyScale.min===dailyScale.max?[0]:[dailyScale.min,dailyScale.max];
       if(dailyScale.min<0&&dailyScale.max>0&&baseline-dailyScale.y(dailyScale.max)>=14){
         if(dailyScale.y(dailyScale.min)-baseline<14)levels[0]=0;
@@ -177,17 +181,17 @@ function client(installNumbers){
     const priorPoints=points(prior),selectedPoints=points(selected);
     const marks=filledArea(priorPoints,'trend-previous')+filledArea(selectedPoints,'trend-current')+bars+
       trendLine(priorPoints,'trend-previous')+trendLine(selectedPoints,'trend-current');
-    const ticks=[1,7,14,21,length].map(day=>({x:chartX(day,length,right),label:'Day '+day,anchor:day===length?'end':undefined}));
-    const currentLabel=elapsed?'Selected cycle · '+pretty(asOf):'Selected cycle';
-    const compareLabel=comparisonDay?'Previous cycle · '+pretty(addDays(previous,comparisonDay-1)):'Previous cycle · same day';
+    const ticks=[1,7,14,21,length].map(day=>({x:chartX(day,length,right),label:day===1?'Day 1':String(day)}));
     const chart=trendFrame('Cumulative Daily Expense lines and logarithmic daily net spending bars for the selected cycle',scale,ticks,marks,{right,sideAxis});
-    const axes=amountsHidden?'':'<div class="daily-axes"><span>Cumulative (Rp)</span>'+
-      (elapsed?'<span><i class="trend-key daily-key" aria-hidden="true"></i>Daily spend (Rp, log)</span>':'')+'</div>';
-    return card(title+'<p class="muted">'+(elapsed&&!amountsHidden?'Tap a day to see its net spending.':'Cumulative pocket spending by cycle day, after refunds.')+'</p>'+
+    const axes=amountsHidden?'':'<div class="daily-axes"><span>Cumulative · Rp</span>'+
+      (elapsed?'<span><i class="trend-key daily-key" aria-hidden="true"></i>Daily · Rp log scale</span>':'')+'</div>';
+    const legend=amountsHidden?'':'<div class="daily-legend"><span><i class="trend-key trend-current" aria-hidden="true"></i>Selected cycle</span>'+
+      '<span><i class="trend-key trend-previous" aria-hidden="true"></i>Previous cycle</span></div>';
+    return card('<div class="daily-heading">'+title+legend+'</div>'+
       '<div class="daily-chart">'+axes+spendingPlot(chart,amounts,start,length,right)+'</div>'+
-      '<dl class="trend-values">'+trendValue(currentLabel,elapsed?selected.at(-1):null,'trend-current')+
-      trendValue(compareLabel,comparisonDay?prior[comparisonDay]:null,'trend-previous')+
-      trendValue(data.cycle.isCurrent?'Avg daily spend · MTD':'Avg daily spend · cycle',elapsed?selected.at(-1)/elapsed:null)+'</dl>');
+      '<dl class="trend-values daily-values">'+trendValue('Selected cycle',elapsed?selected.at(-1):null,'',elapsed?pretty(asOf):'')+
+      trendValue('Previous cycle',comparisonDay?prior[comparisonDay]:null,'',comparisonDay?pretty(addDays(previous,comparisonDay-1)):'Same day')+
+      trendValue('Avg daily spend',elapsed?selected.at(-1)/elapsed:null,'',data.cycle.isCurrent?'MTD':'Full cycle')+'</dl>');
   }
   const personalIncome=()=>sum(data.incomes.filter(e=>e.mine&&e.scope==='personal'),e=>e.amount);
   function incomePanel(){
@@ -909,9 +913,12 @@ function client(installNumbers){
       day.tabIndex=day===button?0:-1;
       day.setAttribute('aria-pressed',String(day===button&&visible));
     }
-    const tooltip=button.closest('.daily-plot').querySelector('.daily-tooltip');
+    const inspector=button.closest('.daily-chart').querySelector('.daily-inspector');
+    const tooltip=inspector.querySelector('.daily-tooltip');
+    inspector.querySelector('.daily-hint').hidden=visible;
     tooltip.hidden=!visible;
-    tooltip.textContent=visible?button.getAttribute('aria-label'):'';
+    tooltip.querySelector('span').textContent=visible?button.dataset.date:'';
+    tooltip.querySelector('strong').textContent=visible?button.dataset.amount:'';
   }
   root.addEventListener('click',event=>{
     const button=event.target.closest('[data-spending-day]');

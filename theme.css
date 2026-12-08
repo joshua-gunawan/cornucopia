@@ -233,27 +233,46 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .stats.asset-totals>.card{background:var(--surface)}
 .asset-totals h2{color:var(--secondary)}
 .spending-fill{fill:currentColor}
-.spending-fill.trend-previous{fill-opacity:.1}
-.spending-fill.trend-current{fill-opacity:.22}
-.daily-chart{--daily-ink:#606060;--daily-bar-color:#8A8A8A;max-width:600px;margin:var(--s2) auto 0}
+.spending-fill.trend-previous{fill-opacity:.07}
+.spending-fill.trend-current{fill-opacity:.12}
+.daily-heading{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--s2)}
+.daily-legend{display:flex;gap:var(--s3);flex-wrap:wrap;color:var(--secondary);font-size:var(--type-caption);line-height:1.4}
+.daily-legend span{white-space:nowrap}
+.daily-chart{--daily-ink:#606060;--daily-bar-color:#CDCDCD;margin-top:var(--s3);padding:var(--s2);
+ border:1px solid var(--border);border-radius:var(--control);background:linear-gradient(#F9FBFE,var(--surface))}
 .daily-chart .trend-plot{max-height:none;margin:0}
-.daily-chart+.trend-values>div{display:flex;flex-direction:column;justify-content:space-between}
-.daily-axes{display:flex;justify-content:space-between;gap:var(--s2);font-size:var(--type-caption);color:var(--secondary)}
+.daily-chart .trend-grid{stroke-dasharray:2 3}
+.daily-chart .trend-line.trend-current{stroke-width:2.5}
+.daily-chart .trend-line.trend-previous{stroke-width:1.8}
+.daily-chart .trend-point{stroke:var(--surface);stroke-width:1;vector-effect:non-scaling-stroke}
+.daily-values{margin:var(--s3) 0 0;gap:0;padding:var(--s2) 0;border-radius:var(--control);background:var(--page)}
+.daily-values>div{display:flex;flex-direction:column;justify-content:space-between;padding-inline:var(--s2)}
+.daily-values>div+div{border-inline-start:1px solid var(--border)}
+.daily-values dd{overflow-wrap:anywhere}
+.daily-values .compact-money{white-space:normal}
+.trend-context{white-space:nowrap}
+.trend-context::before{content:"· "}
+.daily-axes{display:flex;justify-content:space-between;gap:var(--s2);font-size:var(--type-caption);font-weight:600;color:var(--secondary)}
 .daily-axes span:last-child:not(:first-child){color:var(--daily-ink)}
-.daily-key{color:var(--daily-bar-color)}
-.daily-bar{fill:var(--daily-bar-color)}
-.daily-baseline{fill:none;stroke:var(--daily-ink);stroke-dasharray:2 3;vector-effect:non-scaling-stroke}
+.daily-key{color:var(--daily-bar-color);box-shadow:inset 0 0 0 1px #888}
+.daily-bar{fill:var(--daily-bar-color);stroke:#888;stroke-width:.7;vector-effect:non-scaling-stroke}
+.daily-baseline{fill:none;stroke:#888;stroke-dasharray:2 3;vector-effect:non-scaling-stroke}
 .trend-plot text.daily-axis{fill:var(--daily-ink)}
 .daily-plot{position:relative}
 .daily-days{display:flex;position:absolute;inset:7.85% 0 17.85%}
-.daily-days button{flex:0 0 var(--day-width);min-width:0;padding:0;border:0;border-radius:4px;background:transparent}
+.daily-days button{position:relative;flex:0 0 var(--day-width);min-width:0;padding:0;border:0;border-radius:4px;background:transparent}
 .daily-days button:first-child{margin-inline-start:var(--days-start)}
-.daily-days button[aria-pressed="true"]{background:rgb(96 96 96 / .12);box-shadow:inset 0 0 0 1px var(--daily-ink)}
+.daily-days button[aria-pressed="true"]::after{content:"";position:absolute;inset-block:0;inset-inline-start:50%;border-inline-start:1px dashed var(--action);pointer-events:none}
 .daily-days button:focus-visible{outline-offset:-2px}
-.daily-tooltip{position:absolute;inset-block-start:0;inset-inline-start:50%;transform:translateX(-50%);width:max-content;
- max-width:calc(100% - 16px);padding:var(--s1) var(--s2);border:1px solid var(--border);border-radius:var(--control);
- background:var(--surface);box-shadow:var(--shadow);font-size:var(--type-label);font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
-@media(max-width:680px){.daily-chart .trend-plot text{font-size:.875rem}}
+.daily-inspector{display:flex;align-items:center;min-height:32px;padding-top:var(--s1);border-top:1px solid var(--border);
+ color:var(--secondary);font-size:var(--type-caption)}
+.daily-tooltip:not([hidden]){display:flex;justify-content:space-between;align-items:center;gap:var(--s2);width:100%}
+.daily-tooltip strong{color:var(--ink);font-size:var(--type-label);font-variant-numeric:tabular-nums;text-align:end}
+@media(max-width:680px){
+ .daily-chart .trend-plot text{font-size:.875rem}
+ .trend-context{display:block}
+ .trend-context::before{content:none}
+}
 
 .holding-group + .holding-group{margin-top:var(--s3)}
 .holding-group h3{margin-bottom:var(--s1)}

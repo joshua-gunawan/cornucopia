@@ -1,12 +1,14 @@
 import {installNumbers} from './numbers.mjs';
 function client(installNumbers){
   if(navigator.standalone||matchMedia('(display-mode: standalone)').matches)document.documentElement.classList.add('standalone');
-  const icons={calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M7 3v4 M17 3v4 M3 10h18',previous:'m15 6-6 6 6 6',next:'m9 6 6 6-6 6',eye:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',eyeOff:'M3 3l18 18 M9 6.4A12 12 0 0 1 12 6c6.4 0 10 6 10 6a16 16 0 0 1-3 3.4 M6.1 7.9A17 17 0 0 0 2 12s3.6 6 10 6a11 11 0 0 0 4.1-.8',home:'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',budgets:'M3 7h18v13H3z M4 7V5l13-2v4 M16 12h5v4h-5z',expenses:'M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2z M8 9h8 M8 13h6',assets:'M3 19h18 M5 15l5-6 4 3 6-8 M15 4h5v5',inbox:'M3 13l3-8h12l3 8v6H3z M3 13h5l2 3h4l2-3h5',user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2',shared:'M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M3 19a7 7 0 0 1 14 0 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5',plus:'M12 5v14 M5 12h14',edit:'M4 16l-1 5 5-1 13-13-4-4z M14 6l4 4',close:'M6 6l12 12 M18 6L6 18',leaf:'M5 19C2 9 10 3 21 3c0 12-6 18-14 16 M4 21l12-12'};
-  const icon=(key)=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[key]+'"/></svg>';
+  const icons={calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M7 3v4 M17 3v4 M3 10h18',previous:'m15 6-6 6 6 6',next:'m9 6 6 6-6 6',eye:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',eyeOff:'M3 3l18 18 M9 6.4A12 12 0 0 1 12 6c6.4 0 10 6 10 6a16 16 0 0 1-3 3.4 M6.1 7.9A17 17 0 0 0 2 12s3.6 6 10 6a11 11 0 0 0 4.1-.8',home:'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',budgets:'M3 7h18v13H3z M4 7V5l13-2v4 M16 12h5v4h-5z',expenses:'M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2z M8 9h8 M8 13h6',assets:'M3 19h18 M5 15l5-6 4 3 6-8 M15 4h5v5',inbox:'M3 13l3-8h12l3 8v6H3z M3 13h5l2 3h4l2-3h5',user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2',shared:'M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M3 19a7 7 0 0 1 14 0 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5',plus:'M12 5v14 M5 12h14',edit:'M4 16l-1 5 5-1 13-13-4-4z M14 6l4 4',close:'M6 6l12 12 M18 6L6 18',up:'m6 15 6-6 6 6',down:'m6 9 6 6 6-6',food:'M4 3v7a3 3 0 0 0 6 0V3 M7 3v18 M20 3c-4 0-6 5-6 9h6m0-9v18',transit:'M5 17V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v9H5m0-6h14M7 17v2m10-2v2M8 14h1m6 0h1',utility:'m13 2-8 12h6l-1 8 9-12h-6l1-8',gift:'M3 9h18v4H3z M5 13v8h14v-8M12 9v12m0-12c-5 0-7-2-6-4s4-1 6 4c2-5 5-6 6-4s-1 4-6 4',fashion:'m8 4-5 3 2 5 3-1v9h8v-9l3 1 2-5-5-3a4 4 0 0 1-8 0',leaf:'M5 19C2 9 10 3 21 3c0 12-6 18-14 16 M4 21l12-12'};
+  const icon=(key)=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[key]+'"/></svg>';
   const tabs={home:'Overview',budgets:'Budgets',expenses:'Expenses',assets:'Assets',inbox:'Suggestions'};
   const root=document.querySelector('#app'), dialog=document.querySelector('dialog');
+  const preferredTheme=matchMedia('(prefers-color-scheme: dark)');
   let data, loadError='', signInRequired=false, tab=location.hash.slice(1) in tabs?location.hash.slice(1):'home',scope='All',category='',loaded=0;
-  let selected=new URLSearchParams(location.search).get('cycle')||'',spendingDay='';
+  let selected=new URLSearchParams(location.search).get('cycle')||'';
+  let chartDays={},activeScrub=null,dailyExpanded=false;
   if(!/^\d{4}-\d{2}-01$/.test(selected))selected='';
   const query=()=>selected?'?cycle='+selected:'';
   const numeric=value=>Number(String(value).replaceAll('.','').replace(',','.'));
@@ -57,45 +59,84 @@ function client(installNumbers){
       btn('allocation-note',b.allocation_note?'Edit allocation note':'Add allocation note','smallbtn',b.id)+match+'</div>':'';
     if(!editable)parts.push(safe(b.scope));
     parts.push(b.rollover?'Rolls over':'Resets each month');
-    return '<details class="pocket-row'+(remaining<0?' warn':'')+'"><summary><span>'+safe(b.name)+'</span><b>'+fmt(remaining)+'</b></summary>'+
+    return '<details class="pocket-row'+(remaining<0?' warn':'')+'"><summary><span>'+safe(b.name)+(!editable&&remaining<0&&!amountsHidden?' <small class="budget-over">Over budget</small>':'')+'</span><b>'+fmt(remaining)+'</b></summary>'+
       bar+'<p class="bartext">'+parts.join(' · ')+'</p>'+actions+'</details>';
   }
   function pocketList(pockets,editable,reordering=false){
     return '<div class="spread bartext"><span>Pocket</span><span>Remaining</span></div>'+pockets.map((b,i)=>reordering?pocketOrderRow(b,i,pockets):budgetRow(b,editable)).join('');
   }
 
-  function expenseRow(x,preview=false){
+  function expenseRow(x){
     const name=x.note||x.category;
     const details=pretty(x.day)+' · '+(getBudget(x.budget_id)?.name||'Budget')+' · '+x.category;
     const label='<span class="expense-copy"><strong>'+safe(name)+'</strong><small>'+safe(details)+'</small></span>';
-    return '<div class="row expense-row'+(preview?' expense-preview':'')+'">'+
+    return '<div class="row expense-row">'+
       (x.mine?btn('edit-expense',label+icon('edit')+'<span class="sr">Edit expense</span>','plain',x.id):label)+
       '<strong>'+fmt(x.amount)+'</strong></div>';
   }
-  function home(){const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||data.budgets.find(b=>b.name.toLowerCase()==='daily expense');const closed=data.cycle.end<data.cycle.today;const days=Math.max(1,Math.round((Date.parse(data.cycle.end)-Date.parse(data.cycle.start>data.cycle.today?data.cycle.start:data.cycle.asOf))/86400000)+1);return '<div class="grid overview-top"><section class="hero allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+'</h2><div class="big">'+(daily?fmt(closed?balance(daily):Math.max(0,Math.floor(balance(daily)/days))):'—')+'</div><p class="detail">'+(daily?fmt(balance(daily))+(closed?' at cycle end':' left in Daily Expense · '+days+' days left'):'Set Daily Expense in Budgets to see your allowance.')+'</p><div class="herofoot">'+(data.cycle.isCurrent?btn('inbox','Review suggestions ('+data.suggestions.length+')','quiet'):btn('inbox','Review suggestions','quiet'))+'</div></section>'+dailySpendingChart(daily)+'</div><div class="grid">'+card(top('Budget usage',btn('budgets','View all','smallbtn'))+(data.budgets.length?pocketList(data.budgets.slice(0,4),false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets'))))+card(top('Recent expenses',btn('expenses','View all','smallbtn'))+(data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4).map(x=>expenseRow(x,true)).join('')||empty('Expenses you record this month will appear here.')))+'</div>'}
+  function recentExpenses() {
+    const {today}=data.cycle;
+    const groups=new Map();
+    for(const expense of data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4)){
+      if(!groups.has(expense.day))groups.set(expense.day,[]);
+      groups.get(expense.day).push(expense);
+    }
+    const glyphs={Food:'food',Transport:'transit',Rent:'home',Utilities:'utility','Gifts / Charity':'gift',Fashion:'fashion',Wants:'gift'};
+    const rows=[...groups].map(([day,expenses])=>{
+      const label=day===today?'Today':day===addDays(today,-1)?'Yesterday':pretty(day);
+      return '<section class="recent-group"><h3>'+safe(label)+'</h3>'+expenses.map(x=>{
+        const original=x.note||x.category;
+        const name=original===original.toUpperCase()||original===original.toLowerCase()?
+          original.toLowerCase().replace(/(^|[\s-])\p{L}/gu,letter=>letter.toUpperCase()):original;
+        const details=[x.category,getBudget(x.budget_id)?.name||'Budget'].join(' · ');
+        const copy='<span class="recent-glyph">'+icon(glyphs[x.category]||'expenses')+'</span>'+
+          '<span class="recent-copy"><strong>'+safe(name)+'</strong><small>'+safe(details)+'</small></span>';
+        return '<div class="overview-expense">'+(x.mine?btn('edit-expense',copy+
+          '<span class="recent-edit">'+icon('edit')+'</span><span class="sr">Edit expense</span>','recent-entry',x.id):
+          '<div class="recent-entry">'+copy+'</div>')+'<strong class="money">'+fmt(x.amount)+'</strong></div>';
+      }).join('')+'</section>';
+    }).join('');
+    return '<section class="card recent-card">'+top('Recent expenses',btn('expenses','View all','smallbtn'))+
+      (rows||empty('Expenses recorded this cycle will appear here.'))+'</section>';
+  }
+  function home(){
+    const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||
+      data.budgets.find(b=>b.name.toLowerCase()==='daily expense');
+    const {start,end,today,asOf,isCurrent}=data.cycle;
+    const closed=end<today;
+    const days=Math.max(1,Math.round((Date.parse(end)-Date.parse(start>today?start:asOf))/86400000)+1);
+    const remaining=daily?balance(daily):0;
+    const amount=daily?fmt(closed?remaining:Math.max(0,Math.floor(remaining/days))):'—';
+    const daysLeft=days+' '+(days===1?'day':'days')+' left.';
+    let support='Set a Daily Expense pocket in Budgets to see your allowance.';
+    if(daily) support=closed?'Daily Expense balance at the end of this cycle.':
+      fmt(remaining)+' left in Daily Expense · '+daysLeft;
+    if(daily&&remaining<0) support=fmt(Math.abs(remaining))+' over the Daily Expense budget'+(closed?' at cycle end.':' · '+daysLeft);
+    const count=isCurrent?data.suggestions.length:0;
+    const allowance='<section class="card overview-allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+
+      '</h2><p class="allowance-amount money">'+amount+'</p><p class="allowance-detail">'+support+'</p>'+
+      btn('inbox',icon('inbox')+'<span>Review suggestions</span><span class="suggestions-count">'+count+'</span>'+icon('next'),
+        'suggestions-link'+(count?' has-suggestions':''))+'</section>';
+    return '<div class="overview-layout"><div class="overview-lead">'+allowance+
+      '<section class="card overview-pockets">'+top('Budget usage',btn('budgets','View all','smallbtn'))+
+      (data.budgets.length?pocketList(data.budgets.slice(0,4),false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets')))+
+      '</section></div><div class="overview-lower"><div class="overview-charts">'+dailySpendingChart(daily)+'</div>'+recentExpenses()+'</div></div>';
+  }
   const dayMs=86400000;
   const addDays=(day,count)=>new Date(Date.parse(day)+dayMs*count).toISOString().slice(0,10);
   const cycleDays=(start,end)=>Math.max(0,Math.round((Date.parse(end)-Date.parse(start))/dayMs)+1);
-  const chartX=(index,last,right=392)=>49+(right-49)*index/Math.max(1,last);
+  const chartX=(index,last)=>49+343*index/Math.max(1,last);
   const trendTop=11,trendBottom=115;
   function trendScale(values){
     const min=amountsHidden?0:Math.min(0,...values);
     const max=amountsHidden?1:Math.max(1,...values);
     return {min,max,y:value=>trendBottom-(trendBottom-trendTop)*(value-min)/(max-min)};
   }
-  function dailyLogScale(amounts){
-    const min=Math.min(0,...amounts),max=Math.max(0,...amounts);
-    // The signed transform keeps zero and net refunds on the same axis as spending.
-    const log=value=>Math.sign(value)*Math.log1p(Math.abs(value)/1000);
-    const low=log(min),span=log(max)-low;
-    const height=(trendBottom-trendTop)/2;
-    return {min,max,y:value=>span?trendBottom-height*(log(value)-low)/span:trendBottom};
-  }
-  function trendFrame(label,scale,ticks,marks,{right=392,sideAxis=''}={}){
+  function trendFrame(label,scale,ticks,marks){
     const grid=amountsHidden?[]:scale.min<0?[scale.min,0,scale.max]:[0,scale.max/2,scale.max];
     return '<svg class="trend-plot" viewBox="0 0 400 140" role="img" aria-label="'+safe(label)+'">'+
-      grid.map(value=>'<path class="trend-grid" d="M49 '+scale.y(value)+'H'+right+'"/><text text-anchor="end" x="44" y="'+(scale.y(value)+3)+'">'+
-        compactNumber(value)+'</text>').join('')+(amountsHidden?'':marks+sideAxis)+
+      grid.map(value=>'<path class="trend-grid" d="M49 '+scale.y(value)+'H392"/><text text-anchor="end" x="44" y="'+(scale.y(value)+3)+'">'+
+        compactNumber(value)+'</text>').join('')+(amountsHidden?'':marks)+
       ticks.map(tick=>'<text x="'+tick.x+'" y="134" text-anchor="'+(tick.anchor||'middle')+'">'+safe(tick.label)+'</text>').join('')+'</svg>';
   }
   function trendLine(points,style){
@@ -104,94 +145,123 @@ function client(installNumbers){
     return '<polyline class="trend-line '+style+'" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'+
       '<circle class="trend-point '+style+'" cx="'+x+'" cy="'+y+'" r="3"/>';
   }
-  function trendValue(label,value,style='',context=''){
+  function trendValue(label,value,style=''){
     return '<div><dt>'+(style?'<i class="trend-key '+style+'" aria-hidden="true"></i>':'')+safe(label)+
-      (context?' <span class="trend-context">'+safe(context)+'</span>':'')+
       '</dt><dd>'+(value==null?'—':compactMoney(value))+'</dd></div>';
   }
-  function spendingPlot(chart,amounts,start,length,right){
-    if(amountsHidden||!amounts.length)return chart;
-    const step=(right-49)/length;
-    const days=amounts.map((amount,index)=>{
-      const day=addDays(start,index);
-      return {day,date:pretty(day),amount:fmt(amount)};
-    });
-    const active=days.find(item=>item.day===spendingDay);
-    // The 400-unit SVG viewBox maps four horizontal units to one percent.
-    return '<div class="daily-plot" style="--days-start:'+((49+step/2)/4)+'%;--day-width:'+(step/4)+'%">'+chart+
-      '<div class="daily-days" role="group" aria-label="Daily spending by date. Use the left and right arrow keys to change day.">'+
-      days.map(({day,date,amount},index)=>'<button type="button" data-spending-day="'+day+'" data-date="'+safe(date)+
-        '" data-amount="'+safe(amount)+'" aria-label="'+safe(date+' · Daily spend '+amount)+
-        '" aria-pressed="'+(day===active?.day)+'" tabindex="'+((active?day===active.day:index===0)?0:-1)+'"></button>').join('')+
-      '</div></div><div class="daily-inspector"><span class="daily-hint"'+(active?' hidden':'')+'>Tap a day for details</span>'+
-      '<output class="daily-tooltip"'+(active?'':' hidden')+'><span>'+safe(active?.date)+'</span> <strong>'+
-      safe(active?.amount)+'</strong></output></div>';
+  function chartPanel(kind,graphic,days){
+    chartDays[kind]=days;
+    const latest=days.at(-1);
+    const marker=kind==='trend'?'<i class="scrub-dot"></i>':'';
+    const label=kind==='trend'?'Cumulative spending by day':'Daily spending by day';
+    return '<div class="scrub-plot '+kind+'-plot">'+graphic+
+      '<div class="scrub-guide" aria-hidden="true" hidden>'+marker+'</div>'+
+      '<output class="scrub-tooltip" hidden><span class="scrub-date"></span><strong class="money"></strong><span class="scrub-category"></span></output>'+
+      '<div class="scrub-control" data-scrub="'+kind+'" role="slider" tabindex="0" aria-label="'+label+
+      '" aria-valuemin="1" aria-valuemax="'+days.length+'" aria-valuenow="'+days.length+
+      '" aria-valuetext="'+safe(latest.date+', '+latest.amount)+
+      '" aria-description="Use the arrow keys to change day."></div></div>';
   }
   function dailySpendingChart(daily){
     const {start,end,asOf,today,previous}=data.cycle;
-    const title='<h2>Daily Expense trend</h2>';
-    if(!daily)return card(top('Daily Expense trend')+empty('Set a Daily Expense pocket to see its spending trend.'));
+    if(!daily)return card(top('Spending trend')+empty('Set a Daily Expense pocket to see your spending trend.'));
     const priorEnd=addDays(start,-1);
     const priorCutoff=priorEnd<today?priorEnd:today;
-    const length=Math.max(cycleDays(start,end),cycleDays(previous,priorEnd));
-    function dailyAmounts(expenses,first,last){
+    function spending(expenses,first,last){
       const byDay=new Map();
       for(const entry of expenses){
         if(String(entry.budget_id)!==String(daily.id)||entry.day<first||entry.day>last)continue;
-        byDay.set(entry.day,(byDay.get(entry.day)||0)+Number(entry.amount));
+        if(!byDay.has(entry.day))byDay.set(entry.day,new Map());
+        const categories=byDay.get(entry.day);
+        categories.set(entry.category,(categories.get(entry.category)||0)+Number(entry.amount));
       }
-      return Array.from({length:cycleDays(first,last)},(_,index)=>byDay.get(addDays(first,index))||0);
+      const largest=categories=>[...categories].filter(([,value])=>value>0).sort((a,b)=>b[1]-a[1])[0]?.[0];
+      const running=new Map();
+      let total=0;
+      return Array.from({length:cycleDays(first,last)},(_,index)=>{
+        const day=addDays(first,index);
+        const categories=byDay.get(day)||new Map();
+        const amount=sum([...categories.values()],value=>value);
+        for(const [name,value] of categories)running.set(name,(running.get(name)||0)+value);
+        total+=amount;
+        return {day,amount,total,dailyCategory:largest(categories),cycleCategory:largest(running)};
+      });
     }
-    function cumulative(amounts){
-      const series=[0];
-      for(const amount of amounts)series.push(series.at(-1)+amount);
-      return series;
+    const selectedDays=spending(data.expenses,start,asOf);
+    const elapsed=selectedDays.length;
+    const priorDays=spending(data.previousExpenses,previous,priorCutoff).slice(0,elapsed);
+    const selectedTotal=selectedDays.at(-1)?.total??null;
+    const priorTotal=priorDays.at(-1)?.total??null;
+    const stat='<dl class="card overview-stats">'+trendValue('Spent this cycle',selectedTotal)+
+      trendValue('Last cycle at this point',priorTotal)+trendValue('Daily average',elapsed?selectedTotal/elapsed:null)+'</dl>';
+    if(!elapsed||amountsHidden){
+      const message=amountsHidden?'Amounts are hidden.':'Spending will appear once this cycle starts.';
+      return card(top('Spending trend')+empty(message))+card(top('Daily spending')+empty(message))+stat;
     }
-    const amounts=dailyAmounts(data.expenses,start,asOf);
-    const selected=cumulative(amounts);
-    const prior=cumulative(dailyAmounts(data.previousExpenses,previous,priorCutoff));
-    const elapsed=amounts.length;
-    const comparisonDay=Math.min(elapsed,prior.length-1);
-    const right=elapsed&&!amountsHidden?350:392;
-    const scale=trendScale([...selected,...prior]);
-    const points=series=>series.length>1?series.map((value,index)=>[chartX(index,length,right),scale.y(value)]):[];
-    function filledArea(series,style){
-      if(!series.length)return '';
-      const baseline=scale.y(0);
-      const area=[[series[0][0],baseline],...series,[series.at(-1)[0],baseline]];
-      return '<polygon class="spending-fill '+style+'" points="'+area.map(point=>point.join(',')).join(' ')+'"/>';
+
+    const delta=priorTotal===null?null:selectedTotal-priorTotal;
+    const chip=delta===null?'':'<span class="cycle-delta '+(delta>0?'delta-more':delta<0?'delta-less':'')+'">'+
+      (delta>0?'↑ ':delta<0?'↓ ':'')+compactMoney(delta,true)+' <span>vs last cycle</span></span>';
+    const width=600,height=180;
+    const min=Math.min(0,...selectedDays.map(d=>d.total),...priorDays.map(d=>d.total));
+    const max=Math.max(1,...selectedDays.map(d=>d.total),...priorDays.map(d=>d.total));
+    const y=value=>height-21-(height-46)*(value-min)/(max-min);
+    const points=days=>[[0,y(0)],...days.map((day,index)=>[width*(index+1)/elapsed,y(day.total)])];
+    const current=points(selectedDays),prior=points(priorDays);
+    const priorY=prior.at(-1)[1];
+    const currentY=current.at(-1)[1];
+    let currentLabelY=currentY,priorLabelY=priorY;
+    if(Math.abs(currentY-priorY)<22){
+      const middle=(currentY+priorY)/2;
+      const offset=currentY<=priorY?-12:12;
+      currentLabelY=middle+offset;
+      priorLabelY=middle-offset;
     }
-    let bars='',sideAxis='';
-    if(elapsed&&!amountsHidden){
-      const dailyScale=dailyLogScale(amounts);
-      const baseline=dailyScale.y(0);
-      const width=(right-49)/length*.6;
-      bars=amounts.map((value,index)=>value===0?'':'<rect class="daily-bar" x="'+
-        (chartX(index+1,length,right)-width/2)+'" y="'+Math.min(dailyScale.y(value),baseline)+'" width="'+width+
-        '" height="'+Math.abs(dailyScale.y(value)-baseline)+'" rx="2"/>').join('');
-      const levels=dailyScale.min===dailyScale.max?[0]:[dailyScale.min,dailyScale.max];
-      if(dailyScale.min<0&&dailyScale.max>0&&baseline-dailyScale.y(dailyScale.max)>=14){
-        if(dailyScale.y(dailyScale.min)-baseline<14)levels[0]=0;
-        else levels.push(0);
-      }
-      sideAxis=levels.map(value=>'<text class="daily-axis" x="'+(right+8)+'" y="'+(dailyScale.y(value)+3)+'">'+
-        compactNumber(value)+'</text>').join('');
-      if(Math.abs(baseline-scale.y(0))>1)bars='<path class="daily-baseline" d="M49 '+baseline+'H'+right+'"/>'+bars;
-    }
-    const priorPoints=points(prior),selectedPoints=points(selected);
-    const marks=filledArea(priorPoints,'trend-previous')+filledArea(selectedPoints,'trend-current')+bars+
-      trendLine(priorPoints,'trend-previous')+trendLine(selectedPoints,'trend-current');
-    const ticks=[1,7,14,21,length].map(day=>({x:chartX(day,length,right),label:day===1?'Day 1':String(day)}));
-    const chart=trendFrame('Cumulative Daily Expense lines and logarithmic daily net spending bars for the selected cycle',scale,ticks,marks,{right,sideAxis});
-    const axes=amountsHidden?'':'<div class="daily-axes"><span>Cumulative · Rp</span>'+
-      (elapsed?'<span><i class="trend-key daily-key" aria-hidden="true"></i>Daily · Rp log scale</span>':'')+'</div>';
-    const legend=amountsHidden?'':'<div class="daily-legend"><span><i class="trend-key trend-current" aria-hidden="true"></i>Selected cycle</span>'+
-      '<span><i class="trend-key trend-previous" aria-hidden="true"></i>Previous cycle</span></div>';
-    return card('<div class="daily-heading">'+title+legend+'</div>'+
-      '<div class="daily-chart">'+axes+spendingPlot(chart,amounts,start,length,right)+'</div>'+
-      '<dl class="trend-values daily-values">'+trendValue('Selected cycle',elapsed?selected.at(-1):null,'',elapsed?pretty(asOf):'')+
-      trendValue('Previous cycle',comparisonDay?prior[comparisonDay]:null,'',comparisonDay?pretty(addDays(previous,comparisonDay-1)):'Same day')+
-      trendValue('Avg daily spend',elapsed?selected.at(-1)/elapsed:null,'',data.cycle.isCurrent?'MTD':'Full cycle')+'</dl>');
+    const path=series=>series.map(point=>point.join(',')).join(' ');
+    const trendGraphic='<svg viewBox="0 0 '+width+' '+height+'" preserveAspectRatio="none" role="img" aria-label="Cumulative spending through the same day in both cycles">'+
+      '<defs><linearGradient id="overview-area" x1="0" x2="0" y1="0" y2="1"><stop stop-opacity="0"/><stop offset="1" stop-opacity=".22"/></linearGradient></defs>'+
+      '<polygon fill="url(#overview-area)" points="'+path([[0,height],...current,[width,height]])+'"/>'+
+      (priorDays.length?'<polyline class="overview-previous-line" points="'+path(prior)+'"/>':'')+
+      '<polyline class="overview-current-line" points="'+path(current)+'"/></svg>'+
+      '<span class="line-caption current-caption" style="--label-y:'+currentLabelY/height*100+'%">'+
+      safe(monthLabel(new Date(end+'T12:00Z'),{month:'short'}))+'</span>'+
+      (priorDays.length?'<span class="line-caption previous-caption" style="--label-y:'+priorLabelY/height*100+'%">'+
+      safe(monthLabel(new Date(priorEnd+'T12:00Z'),{month:'short'}))+'</span>':'');
+    const trendDays=selectedDays.map((day,index)=>({date:pretty(day.day),amount:fmt(day.total),category:day.cycleCategory,
+      x:100*(index+1)/elapsed,y:100*y(day.total)/height}));
+    const trend='<section class="card overview-trend"><div class="trend-head"><div><h2>Spending trend</h2><p class="trend-total money">'+
+      compactMoney(selectedTotal)+'</p></div>'+chip+'</div>'+chartPanel('trend',trendGraphic,trendDays)+'</section>';
+
+    const activeDays=selectedDays.map(day=>Math.abs(day.amount)).filter(Boolean).sort((a,b)=>a-b);
+    if(!activeDays.length)return trend+card(top('Daily spending')+empty('Daily spending will appear as you add expenses.'))+stat;
+    const middle=Math.floor(activeDays.length/2);
+    const median=activeDays.length%2?activeDays[middle]:(activeDays[middle-1]+activeDays[middle])/2;
+    const percentile=activeDays[Math.ceil(activeDays.length*.9)-1];
+    const cap=Math.min(percentile,median*2)||1;
+    const hasRefund=selectedDays.some(day=>day.amount<0);
+    const hasSpending=selectedDays.some(day=>day.amount>0);
+    const barBottom=56;
+    const barTop=7;
+    const baseline=hasRefund?(hasSpending?(barTop+barBottom)/2:barTop):barBottom;
+    const step=width/elapsed;
+    const bars=selectedDays.map(({amount},index)=>{
+      if(!amount)return '';
+      const center=(index+.5)*step;
+      const size=Math.min(cap,Math.abs(amount))/cap*(amount<0?barBottom-baseline:baseline-barTop);
+      const top=amount<0?baseline:baseline-size;
+      const bar='<rect class="overview-bar" x="'+(center-step*.29)+'" y="'+top+'" width="'+step*.58+'" height="'+size+'" rx="2"/>';
+      return bar+(Math.abs(amount)>cap?'<circle class="bar-cap" cx="'+center+'" cy="'+(amount<0?top+size+3:top-3)+'" r="2.5"/>':'');
+    }).join('');
+    const dailyGraphic='<svg viewBox="0 0 '+width+' 64" preserveAspectRatio="none" role="img" aria-label="Daily spending bars. Dots indicate values above the display cap.">'+
+      '<path class="bar-baseline" d="M0 '+baseline+'H'+width+'"/>'+bars+'</svg>';
+    const dailyDays=selectedDays.map((day,index)=>({date:pretty(day.day),amount:fmt(day.amount),category:day.dailyCategory,x:100*(index+.5)/elapsed}));
+    const dailyCard='<section class="card overview-daily'+(dailyExpanded?' daily-expanded':'')+'"><div class="daily-card-head"><h2>Daily spending</h2>'+
+      (activeDays.at(-1)>cap?'<span class="cap-key"><i aria-hidden="true"></i>Capped</span>':'')+
+      '<button type="button" class="daily-expand smallbtn" aria-controls="overview-daily-chart" aria-expanded="'+dailyExpanded+'">'+
+      (dailyExpanded?'Collapse':'Expand')+' '+icon(dailyExpanded?'up':'down')+'</button></div>'+
+      '<div id="overview-daily-chart">'+chartPanel('daily',dailyGraphic,dailyDays)+
+      '<p class="daily-tap-hint">Tap a day for details</p></div></section>';
+    return trend+dailyCard+stat;
   }
   const personalIncome=()=>sum(data.incomes.filter(e=>e.mine&&e.scope==='personal'),e=>e.amount);
   function incomePanel(){
@@ -530,13 +600,35 @@ function client(installNumbers){
     dialog.showModal();
   }
   function switchMonth(next){
-   selected=next;category='';selectedAssetMonth='';spendingDay='';data=null;loadError='';signInRequired=false;
+   selected=next;category='';selectedAssetMonth='';activeScrub=null;dailyExpanded=false;data=null;loadError='';signInRequired=false;
    history.replaceState(null,'',location.pathname+query()+location.hash);draw();refresh();
   }
+  function overviewProfile(mobile=false){
+    const label=mobile?'<span class="mark" aria-hidden="true"></span>Cornucopia':icon('user')+'<span>Account</span>'+icon('up');
+    return '<details class="overview-profile '+(mobile?'profile-mobile':'profile-desktop')+'"><summary'+
+      (mobile?' aria-label="Cornucopia account"':'')+'>'+label+'</summary><div class="profile-menu"><strong>'+
+      safe(data?.me?.name||'Personal workspace')+'</strong><form method="post" action="/auth/logout">'+
+      '<button class="smallbtn">Sign out</button></form></div></details>';
+  }
+  function overviewLoading(){
+    return '<div class="overview-layout overview-loading" role="status"><span class="sr">Loading your overview…</span>'+
+      '<div class="overview-lead" aria-hidden="true"><div class="card"><i></i><i></i><i></i></div>'+
+      '<div class="card"><i></i><i></i><i></i></div></div><div class="card" aria-hidden="true"><i></i><i></i></div></div>';
+  }
+  function refreshThemeColor(){
+    document.querySelector('meta[name="theme-color"]').content=tab==='home'?(preferredTheme.matches?'#1C1B1F':'#F8F7F4'):'#F5F8FD';
+  }
+  preferredTheme.addEventListener('change',refreshThemeColor);
   function draw(){
     const categoryScroll=root.querySelector('.transaction-filters')?.scrollLeft;
-    const focusedDay=document.activeElement?.matches('.daily-days button');
-    const nav=Object.entries(tabs).map(([key,label])=>btn(key,icon(key)+'<span>'+label+'</span>','navitem '+(tab===key?'active':''))).join('');
+    const focusedScrub=document.activeElement?.dataset.scrub;
+    const scrub=activeScrub;
+    chartDays={};
+    const overview=tab==='home';
+    document.documentElement.classList.toggle('overview-mode',overview);
+    refreshThemeColor();
+    const nav=Object.entries(tabs).map(([key,label])=>'<button type="button" class="navitem'+(tab===key?' active':'')+
+      '" data-cmd="'+key+'"'+(tab===key?' aria-current="page"':'')+'>'+icon(key)+'<span>'+label+'</span></button>').join('');
     const capture=['expense','Add expense'];
     const primary={home:capture,budgets:['budget','New budget'],expenses:capture,assets:['snapshot','Record snapshot'],inbox:capture}[tab];
     const description=data?(tab==='assets'?'Private portfolio':tab==='inbox'?'Private transaction drafts':
@@ -544,21 +636,29 @@ function client(installNumbers){
     const showAction=data&&(tab!=='inbox'||data.cycle.isCurrent)&&
       !(data.cycle.start>data.cycle.today&&['home','assets','expenses'].includes(tab));
     const visibilityLabel=amountsHidden?'Show amounts':'Hide amounts';
-    root.innerHTML='<main><header class="app-bar"><div class="brand"><span class="mark" aria-hidden="true"></span>Cornucopia</div>'+monthBar()+'</header>'+
-      '<aside class="sidebar"><nav aria-label="Main navigation">'+nav+'</nav><footer>'+icon('user')+
+    root.innerHTML='<main><header class="app-bar"><div class="brand"><span class="mark" aria-hidden="true"></span>Cornucopia</div>'+
+      (overview?overviewProfile(true):'')+monthBar()+'</header>'+
+      '<aside class="sidebar"><nav aria-label="Main navigation">'+nav+'</nav><footer>'+(overview?overviewProfile():icon('user')+
       '<span class="signedin">'+safe(data?.me?.name||'Personal workspace')+'</span><form method="post" action="/auth/logout">'+
-      '<button class="smallbtn">Sign out</button></form></footer></aside>'+
+      '<button class="smallbtn">Sign out</button></form>')+'</footer></aside>'+
       '<div class="content"><header class="dashboard-header"><div class="page-title"><h1>'+tabs[tab]+'</h1>'+
       (description?'<p class="eyebrow">'+safe(description)+'</p>':'')+'</div>'+
       (showAction?btn(primary[0],icon('plus')+' '+primary[1],'action'):'')+
       '<button type="button" class="iconbtn amount-toggle" data-cmd="toggle-amounts" aria-label="'+visibilityLabel+
-      '" title="'+visibilityLabel+'">'+icon(amountsHidden?'eyeOff':'eye')+'</button></header>'+
+      '" aria-pressed="'+amountsHidden+'" title="'+visibilityLabel+'">'+icon(amountsHidden?'eyeOff':'eye')+'</button></header>'+
       (loadError?'<div class="msg" role="alert">'+safe(loadError)+' '+(signInRequired?
         '<a class="smallbtn" href="/auth/login">Sign in</a>':btn('retry','Retry','smallbtn'))+'</div>':'')+
-      (data?({home,budgets,expenses,assets,inbox})[tab]():(loadError?'':'<p role="status">Loading your workspace…</p>'))+'</div></main>';
+      (data?({home,budgets,expenses,assets,inbox})[tab]():(loadError?'':overview?overviewLoading():'<p role="status">Loading your workspace…</p>'))+'</div></main>';
     const categoryStrip=root.querySelector('.transaction-filters');
     if(categoryStrip&&categoryScroll)categoryStrip.scrollLeft=categoryScroll;
-    if(focusedDay)root.querySelector('.daily-days button[tabindex="0"]')?.focus({preventScroll:true});
+    const focusedControl=focusedScrub&&root.querySelector('[data-scrub="'+focusedScrub+'"]');
+    focusedControl?.focus({preventScroll:true});
+    const activeControl=scrub&&root.querySelector('[data-scrub="'+scrub.kind+'"]');
+    if(activeControl)showScrub(activeControl,Math.min(scrub.index,chartDays[scrub.kind].length-1));
+    else {
+      clearScrub(focusedControl);
+      activeScrub=null;
+    }
   }
   async function refresh(){
     const seq=++loaded;
@@ -907,35 +1007,74 @@ function client(installNumbers){
 
   }
   function csv(kind){const rows=kind==='assets'?data.assets:data.expenses.filter(inExpenseScope).filter(x=>!category||x.category===category).map(x=>({...x,budget:getBudget(x.budget_id)?.name,scope:getBudget(x.budget_id)?.scope}));const keys=kind==='assets'?['day','name','platform','kind','classification','currency','quantity','price','fx','dep_end','residual']:['day','note','category','budget','scope','amount'];const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const blob=new Blob(['\ufeff'+[keys,...rows.map(r=>keys.map(k=>r[k]))].map(a=>a.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cornucopia-'+kind+'-'+data.cycle.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-  function showDailySpend(button,visible){
-    spendingDay=visible?button.dataset.spendingDay:'';
-    for(const day of button.parentElement.children){
-      day.tabIndex=day===button?0:-1;
-      day.setAttribute('aria-pressed',String(day===button&&visible));
-    }
-    const inspector=button.closest('.daily-chart').querySelector('.daily-inspector');
-    const tooltip=inspector.querySelector('.daily-tooltip');
-    inspector.querySelector('.daily-hint').hidden=visible;
-    tooltip.hidden=!visible;
-    tooltip.querySelector('span').textContent=visible?button.dataset.date:'';
-    tooltip.querySelector('strong').textContent=visible?button.dataset.amount:'';
+  function showScrub(control,index){
+    const kind=control.dataset.scrub;
+    const plot=control.parentElement;
+    const item=chartDays[kind][index];
+    activeScrub={kind,index};
+    plot.style.setProperty('--guide-x',item.x+'%');
+    plot.style.setProperty('--guide-y',(item.y??50)+'%');
+    plot.querySelector('.scrub-guide').hidden=false;
+    const output=plot.querySelector('output');
+    output.hidden=false;
+    output.querySelector('.scrub-date').textContent=item.date;
+    output.querySelector('strong').textContent=item.amount;
+    output.querySelector('.scrub-category').textContent=item.category?'Top category · '+item.category:'No spending category';
+    control.setAttribute('aria-valuenow',String(index+1));
+    control.setAttribute('aria-valuetext',[item.date,item.amount,item.category].filter(Boolean).join(', '));
   }
-  root.addEventListener('click',event=>{
-    const button=event.target.closest('[data-spending-day]');
-    if(button)showDailySpend(button,spendingDay!==button.dataset.spendingDay);
+  function clearScrub(control){
+    if(!control)return;
+    const plot=control.parentElement;
+    plot.querySelector('.scrub-guide').hidden=true;
+    plot.querySelector('output').hidden=true;
+    if(activeScrub?.kind===control.dataset.scrub)activeScrub=null;
+  }
+  function scrubPointer(event,control){
+    const rect=control.getBoundingClientRect();
+    const length=chartDays[control.dataset.scrub].length;
+    const index=Math.max(0,Math.min(length-1,Math.floor((event.clientX-rect.left)/rect.width*length)));
+    if(activeScrub?.kind!==control.dataset.scrub||activeScrub.index!==index)showScrub(control,index);
+  }
+  root.addEventListener('pointerdown',event=>{
+    const control=event.target.closest('[data-scrub]');
+    if(!control||!event.isPrimary||event.button!==0)return;
+    if(event.pointerType!=='mouse')control.setPointerCapture(event.pointerId);
+    scrubPointer(event,control);
   });
+  root.addEventListener('pointermove',event=>{
+    const control=event.target.closest('[data-scrub]');
+    if(control&&(event.pointerType==='mouse'||control.hasPointerCapture(event.pointerId)))scrubPointer(event,control);
+  });
+  root.addEventListener('pointerout',event=>{
+    const control=event.target.closest('[data-scrub]');
+    if(control&&event.pointerType==='mouse'&&!control.contains(event.relatedTarget)&&!control.matches(':focus-visible'))clearScrub(control);
+  });
+  root.addEventListener('pointercancel',event=>clearScrub(event.target.closest('[data-scrub]')));
+  root.addEventListener('focusin',event=>{
+    const control=event.target.closest('[data-scrub]');
+    if(control?.matches(':focus-visible'))showScrub(control,Number(control.getAttribute('aria-valuenow'))-1);
+  });
+  root.addEventListener('focusout',event=>clearScrub(event.target.closest('[data-scrub]')));
   root.addEventListener('keydown',event=>{
-    const button=event.target.closest('[data-spending-day]');
-    if(!button)return;
-    const days=button.parentElement;
-    const next={ArrowLeft:button.previousElementSibling,ArrowRight:button.nextElementSibling,
-      Home:days.firstElementChild,End:days.lastElementChild};
-    if(event.key==='Escape')showDailySpend(button,false);
+    const control=event.target.closest('[data-scrub]');
+    if(!control)return;
+    if(event.key==='Escape'){clearScrub(control);return}
+    const current=Number(control.getAttribute('aria-valuenow'))-1;
+    const last=chartDays[control.dataset.scrub].length-1;
+    const next={ArrowLeft:current-1,ArrowDown:current-1,ArrowRight:current+1,ArrowUp:current+1,Home:0,End:last};
     if(!Object.hasOwn(next,event.key))return;
     event.preventDefault();
-    const day=next[event.key]||button;
-    showDailySpend(day,true);
-    day.focus({preventScroll:true});
+    showScrub(control,Math.max(0,Math.min(last,next[event.key])));
+  });
+  root.addEventListener('click',event=>{
+    const toggle=event.target.closest('.daily-expand');
+    if(!toggle)return;
+    dailyExpanded=!dailyExpanded;
+    toggle.closest('.overview-daily').classList.toggle('daily-expanded',dailyExpanded);
+    toggle.setAttribute('aria-expanded',String(dailyExpanded));
+    toggle.innerHTML=(dailyExpanded?'Collapse':'Expand')+' '+icon(dailyExpanded?'up':'down');
+    if(!dailyExpanded)clearScrub(toggle.closest('.overview-daily').querySelector('[data-scrub]'));
   });
   root.addEventListener('change',event=>{
     if(!event.target.matches('[data-asset-month]'))return;
@@ -975,7 +1114,7 @@ function client(installNumbers){
     if(pullRefreshing)return;
     resetPull();
     if(window.scrollY>1||dialog.open||e.touches.length!==1||
-      !root.contains(e.target)||e.target.closest('button,a,input,select,textarea,summary,.drag-pocket,.chip-strip'))return;
+      !root.contains(e.target)||e.target.closest('button,a,input,select,textarea,summary,.drag-pocket,.chip-strip,[data-scrub]'))return;
     pullStart={x:e.touches[0].clientX,y:e.touches[0].clientY};
   },{passive:true});
   window.addEventListener('touchmove',e=>{

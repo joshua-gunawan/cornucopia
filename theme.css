@@ -222,17 +222,9 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 
 .overview-layout .topline{gap:var(--s2);margin-bottom:var(--s2)}
 .overview-layout .topline .smallbtn{white-space:nowrap}
-.overview-allowance{background:var(--overview-wash)}
 .allowance-amount{margin-top:var(--s3);font-size:clamp(2rem,4vw,2.5rem);line-height:1.12;font-weight:600;
  letter-spacing:-.045em;overflow-wrap:anywhere}
 .allowance-detail{margin-top:var(--s2);font-size:var(--type-body);color:var(--secondary)}
-.suggestions-link{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--s2);
- width:100%;min-height:44px;margin-top:var(--s4);padding:var(--s2) 0 0;
- border:0;border-top:1px solid var(--border);background:transparent;color:var(--secondary);
- text-align:start;font-size:var(--type-label);font-weight:500;border-radius:0;
- transition:color 160ms ease}
-.suggestions-link:hover,.suggestions-link.has-suggestions{color:var(--action)}
-.suggestions-link>svg:last-child{width:16px}
 .budget-over{display:inline;color:var(--danger);font-size:var(--type-caption);font-weight:500}
 .overview-pockets .pocket-row summary b{font-weight:600}
 .overview-pockets .warn summary b{color:var(--danger)}
@@ -326,10 +318,12 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .budget-layout .incomeplan{padding:0;margin:0;border:0}
 .budget-layout .pocket-grid .card{--space-card-padding:var(--s6)}
 .bottom-nav{display:none}
-.inbox-shortcut{position:relative}
-.inbox-count{position:absolute;top:-6px;inset-inline-end:-6px;min-width:17px;padding:0 3px;border:1px solid var(--surface);
- border-radius:8px;background:var(--page);font-size:.625rem;font-weight:600;line-height:15px;color:var(--secondary)}
-.has-suggestions .inbox-count{background:var(--primary);color:var(--on-action)}
+.inbox-symbol{position:relative;width:38px;height:36px}
+.inbox-symbol svg{position:absolute;inset-block-end:3px;inset-inline-start:7px}
+.inbox-count{position:absolute;inset-block-start:0;inset-inline-end:4px;display:grid;place-items:center;
+ min-width:16px;height:16px;padding-inline:3px;border-radius:8px;background:var(--tint);color:var(--secondary);
+ font-size:11px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.has-suggestions .inbox-count{background:var(--accent-strong);color:var(--on-accent-strong)}
 .amount-toggle[aria-pressed="true"]{background:var(--tint);border:1px solid var(--border)}
 .profile-menu{width:278px}
 .segmented{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s1);padding:var(--s1);
@@ -388,7 +382,6 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
  .pocket-grid .topline{flex-wrap:wrap}
 }
 
-.inbox-symbol{position:relative;display:grid;place-items:center;width:24px;height:24px}
 .allocation-card .topline{margin-bottom:var(--s3)}
 .allocation-bar{display:flex;position:relative;margin:var(--s4) 0 var(--s2);gap:1px;height:20px;
  border-radius:8px;background:var(--page)}

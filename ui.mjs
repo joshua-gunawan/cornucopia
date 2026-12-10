@@ -36,7 +36,7 @@ function client(installNumbers,createComponents,theme){
   const pretty=d=>d?new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}):'';
   const btn=(action,text,cl='btn',id='')=>'<button type="button" class="'+cl+'" data-cmd="'+action+'" data-id="'+safe(id)+'">'+text+'</button>';
   const inboxMark=count=>'<span class="inbox-symbol" aria-hidden="true">'+icon('inbox')+
-    '<span class="inbox-count">'+count+'</span></span>';
+    '<span class="inbox-count">'+(count>99?'99+':count)+'</span></span>';
   const {Card:card,EmptyState:empty,ListRow,ProgressBar,Chip:expenseChip,SegmentedControl,Skeleton,PageHeader,Sidebar,BottomNav,PageShell,Modal}=createComponents({icon,safe});
   const iconAction=(action,key,label,id)=>btn(action,icon(key)+'<span class="sr">'+safe(label)+'</span>','iconbtn row-action',id);
   const sum=(arr,fn)=>arr.reduce((v,r)=>v+Number(fn(r)||0),0);
@@ -97,7 +97,7 @@ function client(installNumbers,createComponents,theme){
   function home(){
     const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||
       data.budgets.find(b=>b.name.toLowerCase()==='daily expense');
-    const {start,end,today,asOf,isCurrent}=data.cycle;
+    const {start,end,today,asOf}=data.cycle;
     const closed=end<today;
     const days=Math.max(1,Math.round((Date.parse(end)-Date.parse(start>today?start:asOf))/86400000)+1);
     const remaining=daily?balance(daily):0;
@@ -107,13 +107,10 @@ function client(installNumbers,createComponents,theme){
     if(daily) support=closed?'Daily Expense balance at the end of this cycle.':
       fmt(remaining)+' left in Daily Expense · '+daysLeft;
     if(daily&&remaining<0) support=fmt(Math.abs(remaining))+' over the Daily Expense budget'+(closed?' at cycle end.':' · '+daysLeft);
-    const count=isCurrent?data.suggestions.length:0;
     const topPockets=data.budgets.map(pocket=>({pocket,usage:Math.max(0,spent(pocket.id))/Math.max(1,available(pocket))}))
       .sort((a,b)=>b.usage-a.usage).slice(0,5).map(item=>item.pocket);
     const allowance='<section class="card overview-allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+
-      '</h2><p class="allowance-amount money">'+amount+'</p><p class="allowance-detail">'+support+'</p>'+
-      btn('inbox',inboxMark(count)+'<span>Review suggestions<span class="sr">, '+count+' pending</span></span>'+icon('next'),
-        'suggestions-link'+(count?' has-suggestions':''))+'</section>';
+      '</h2><p class="allowance-amount money">'+amount+'</p><p class="allowance-detail">'+support+'</p></section>';
     return '<div class="overview-layout"><div class="overview-charts">'+allowance+dailySpendingChart(daily)+'</div><div class="overview-rail">'+
       '<section class="card overview-pockets">'+top('Budget usage',btn('budgets','View all','smallbtn'))+
       (data.budgets.length?pocketList(topPockets,false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets')))+
@@ -158,6 +155,24 @@ function client(installNumbers,createComponents,theme){
       '" aria-valuemin="1" aria-valuemax="'+days.length+'" aria-valuenow="'+days.length+
       '" aria-valuetext="'+safe(latest.date+', '+latest.amount)+
       '" aria-description="Use the arrow keys to change day."></div></div>';
+  }
+  function monotonePath(points){
+    const slopes=points.slice(1).map(([x,y],index)=>(y-points[index][1])/(x-points[index][0]));
+    const tangent=index=>{
+      if(index===0)return slopes[0];
+      if(index===points.length-1)return slopes.at(-1);
+      const before=slopes[index-1],after=slopes[index];
+      // A shared harmonic tangent stays within the neighboring secants at flats and reversals.
+      return before*after>0?2/(1/before+1/after):0;
+    };
+    let path='M'+points[0].join(',');
+    for(let index=1;index<points.length;index++){
+      const [x0,y0]=points[index-1],[x1,y1]=points[index];
+      const offset=(x1-x0)/3;
+      path+=' C'+(x0+offset)+','+(y0+offset*tangent(index-1))+
+        ' '+(x1-offset)+','+(y1-offset*tangent(index))+' '+x1+','+y1;
+    }
+    return path;
   }
   function dailySpendingChart(daily){
     const {start,end,asOf,today,previous}=data.cycle;
@@ -214,12 +229,12 @@ function client(installNumbers,createComponents,theme){
       currentLabelY=middle+offset;
       priorLabelY=middle-offset;
     }
-    const path=series=>series.map(point=>point.join(',')).join(' ');
+    const currentPath=monotonePath(current);
     const trendGraphic='<svg viewBox="0 0 '+width+' '+height+'" preserveAspectRatio="none" role="img" aria-label="Cumulative spending through the same day in both cycles">'+
       '<defs><linearGradient id="overview-area" x1="0" x2="0" y1="0" y2="1"><stop stop-opacity="0"/><stop offset="1" stop-opacity=".22"/></linearGradient></defs>'+
-      '<polygon fill="url(#overview-area)" points="'+path([[0,height],...current,[width,height]])+'"/>'+
-      (priorDays.length?'<polyline class="overview-previous-line" points="'+path(prior)+'"/>':'')+
-      '<polyline class="overview-current-line" points="'+path(current)+'"/></svg>'+
+      '<path fill="url(#overview-area)" d="'+currentPath+' V'+height+' H0 Z"/>'+
+      (priorDays.length?'<path class="overview-previous-line" d="'+monotonePath(prior)+'"/>':'')+
+      '<path class="overview-current-line" d="'+currentPath+'"/></svg>'+
       '<span class="line-caption current-caption" style="--label-y:'+currentLabelY/height*100+'%">'+
       safe(monthLabel(new Date(end+'T12:00Z'),{month:'short'}))+'</span>'+
       (priorDays.length?'<span class="line-caption previous-caption" style="--label-y:'+priorLabelY/height*100+'%">'+
@@ -659,7 +674,7 @@ function client(installNumbers,createComponents,theme){
     const visibility=amountsHidden?'Show amounts':'Hide amounts';
     const count=data?.cycle.isCurrent?data.suggestions.length:0;
     const inboxShortcut='<button type="button" class="iconbtn inbox-shortcut'+(count?' has-suggestions':'')+
-      '" data-cmd="inbox" aria-label="Review suggestions, '+count+' pending" title="Review suggestions">'+inboxMark(count)+'</button>';
+      '" data-cmd="inbox" aria-label="Review suggestions" aria-description="'+count+' pending" title="Review suggestions">'+inboxMark(count)+'</button>';
     const actions=(canLog?btn('expense',icon('plus')+' Add expense','action desktop-log'):'')+inboxShortcut+
       '<button type="button" class="iconbtn amount-toggle" data-cmd="toggle-amounts" aria-label="'+visibility+
       '" aria-pressed="'+amountsHidden+'" title="'+visibility+'">'+icon(amountsHidden?'eyeOff':'eye')+'</button>'+accountMenu(true);
@@ -1070,7 +1085,9 @@ function client(installNumbers,createComponents,theme){
   function scrubPointer(event,control){
     const rect=control.getBoundingClientRect();
     const length=chartDays[control.dataset.scrub].length;
-    const index=Math.max(0,Math.min(length-1,Math.floor((event.clientX-rect.left)/rect.width*length)));
+    const position=(event.clientX-rect.left)/rect.width*length;
+    const nearest=control.dataset.scrub==='trend'?Math.round(position)-1:Math.floor(position);
+    const index=Math.max(0,Math.min(length-1,nearest));
     if(activeScrub?.kind!==control.dataset.scrub||activeScrub.index!==index)showScrub(control,index);
   }
   root.addEventListener('pointerdown',event=>{

@@ -4,11 +4,11 @@
 :root{
  --font-ui:Inter,Helvetica,Arial,sans-serif;
  --page:#F5F8FF;--surface:#FFFFFF;--tint:#E8EFFE;--border:#E1E9FA;
- --ink:#1B2440;--secondary:#5B6785;--accent:#6495ED;--primary:#3F6FD8;
- --action:#335BB5;--hover:#315CB9;--on-action:#FFFFFF;--field-border:#7987A4;
+ --ink:#1B2440;--secondary:#5B6785;--accent:#6495ED;--accent-strong:#3F6FD8;--on-accent-strong:#FFFFFF;
+ --primary:var(--accent-strong);--on-action:var(--on-accent-strong);--action:#335BB5;--hover:#315CB9;--field-border:#7987A4;
  --status-green:#2E9E6B;--status-amber:#E0A030;--status-red:#E5586B;
  --danger:#9D3048;--error-bg:#FDECF0;
- --overview-wash:var(--tint);--overview-previous:#A8B5D4;--overview-bar:#CCD5E7;--overview-cap:#687A9D;
+ --overview-previous:#A8B5D4;--overview-bar:#CCD5E7;--overview-cap:#687A9D;
  --delta-up-bg:#FFF3DE;--delta-up:#7C4E12;--delta-down-bg:#E7F5EE;--delta-down:#1E6748;
  --radius:16px;--control:10px;--shadow:0 2px 12px rgb(27 36 64 / .05);
   --app-bar-height:56px;

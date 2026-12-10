@@ -22,7 +22,7 @@ export function createComponents({icon,safe}){
     const item=key=>navItem(key,tabs[key],active);
     return '<nav class="bottom-nav" aria-label="Bottom navigation">'+item('home')+item('budgets')+
       '<button class="log-spend" type="button" data-cmd="expense"'+(canLog?'':' disabled')+
-      '><span class="log-spend-icon">'+icon('plus')+'</span><span>Log spend</span></button>'+item('expenses')+item('assets')+'</nav>';
+      '><span class="log-spend-icon">'+icon('plus')+'</span><span>Log</span></button>'+item('expenses')+item('assets')+'</nav>';
   }
   const PageShell=({brand,cycle,sidebar,bottom,header,body,layout})=>'<main><header class="app-bar">'+brand+cycle+
     '</header>'+sidebar+'<div class="content '+layout+'">'+header+body+'</div>'+bottom+'</main>';

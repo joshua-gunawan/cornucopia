@@ -9,7 +9,7 @@ function client(installNumbers,createComponents,theme){
   const root=document.querySelector('#app'), dialog=document.querySelector('dialog');
   let data, loadError='', signInRequired=false, tab=location.hash.slice(1) in tabs?location.hash.slice(1):'home',scope='All',category='',loaded=0;
   let selected=new URLSearchParams(location.search).get('cycle')||'';
-  let chartDays={},activeScrub=null,dailyExpanded=false;
+  let chartDays={},activeScrub=null;
   if(!/^\d{4}-\d{2}-01$/.test(selected))selected='';
   const query=()=>selected?'?cycle='+selected:'';
   const numeric=value=>Number(String(value).replaceAll('.','').replace(',','.'));
@@ -45,54 +45,58 @@ function client(installNumbers,createComponents,theme){
   const available=b=>Number(b.limit_idr)+Number(b.opening||0)+Number(b.adjustment||0);
   const balance=b=>available(b)-spent(b.id);
   const top=(title,extra='')=>'<div class="topline"><h2>'+title+'</h2>'+extra+'</div>';
-  function budgetRow(b,editable){
+  function budgetRow(b){
     const cost=spent(b.id);
-    const match=editable&&data.cycle.start<=data.cycle.today?btn('match-pocket','Match bank balance','smallbtn',b.id):'';
+    const match=data.cycle.start<=data.cycle.today?btn('match-pocket','Match bank balance','smallbtn',b.id):'';
     const parts=[fmt(b.limit_idr)+' allocated'];
-    if(editable&&b.scope==='shared'&&b.my_allocation)parts.push(fmt(b.my_allocation)+' from your income');
+    if(b.scope==='shared'&&b.my_allocation)parts.push(fmt(b.my_allocation)+' from your income');
     if(b.opening)parts.push(fmt(b.opening)+' carried in');
     if(b.adjustment)parts.push(fmt(b.adjustment)+' bank adjustment');
     parts.push(fmt(cost)+' spent');
     const remaining=available(b)-cost;
     const usage=(amountsHidden?0:Math.min(100,Math.max(0,100*cost/Math.max(1,available(b)))));
     const bar=ProgressBar(usage,'Budget used');
-    const actions=editable?(b.allocation_note?'<p class="bartext allocation-note">'+safe(b.allocation_note)+'</p>':'')+
+    const actions=(b.allocation_note?'<p class="bartext allocation-note">'+safe(b.allocation_note)+'</p>':'')+
       '<div class="sectionbuttons">'+iconAction('budget','edit','Edit pocket',b.id)+
-      btn('allocation-note',b.allocation_note?'Edit allocation note':'Add allocation note','smallbtn',b.id)+match+'</div>':'';
-    if(!editable)parts.push(safe(b.scope));
+      btn('allocation-note',b.allocation_note?'Edit allocation note':'Add allocation note','smallbtn',b.id)+match+'</div>';
     parts.push(b.rollover?'Rolls over':'Resets each month');
     return '<details class="pocket-row'+(remaining<0?' warn':'')+'"><summary><span>'+safe(b.name)+(remaining<0&&!amountsHidden?' <small class="budget-over">Over budget</small>':'')+'</span><b>'+fmt(remaining)+'</b></summary>'+
       bar+'<p class="bartext">'+parts.join(' · ')+'</p>'+actions+'</details>';
   }
-  function pocketList(pockets,editable,reordering=false){
-    return '<div class="spread bartext"><span>Pocket</span><span>Remaining</span></div>'+pockets.map((b,i)=>reordering?pocketOrderRow(b,i,pockets):budgetRow(b,editable)).join('');
+  function pocketList(pockets,reordering){
+    return '<div class="spread bartext"><span>Pocket</span><span>Remaining</span></div>'+pockets.map((b,i)=>reordering?pocketOrderRow(b,i,pockets):budgetRow(b)).join('');
   }
 
   const expenseGlyphs={Food:'food',Transport:'transit',Rent:'home',Utilities:'utility','Gifts / Charity':'gift',Fashion:'fashion',Wants:'gift'};
-  function expenseRow(x,showDay=true){
+  function expenseRow(x){
     const original=x.note||x.category;
     const name=original===original.toUpperCase()||original===original.toLowerCase()?
       original.toLowerCase().replace(/(^|[\s-])\p{L}/gu,letter=>letter.toUpperCase()):original;
-    const details=[x.category,getBudget(x.budget_id)?.name||'Budget',showDay?pretty(x.day):''].filter(Boolean).join(' · ');
+    const details=[x.category,getBudget(x.budget_id)?.name||'Budget'].filter(Boolean).join(' · ');
     const copy='<span class="recent-glyph">'+icon(expenseGlyphs[x.category]||'expenses')+'</span>'+
       '<span class="recent-copy"><strong>'+safe(name)+'</strong><small>'+safe(details)+'</small></span>';
     return ListRow((x.mine?btn('edit-expense',copy+'<span class="recent-edit">'+icon('edit')+
       '</span><span class="sr">Edit expense</span>','recent-entry',x.id):'<div class="recent-entry">'+copy+'</div>')+
       '<strong class="money">'+fmt(x.amount)+'</strong>','overview-expense expense-row');
   }
-  function recentExpenses() {
+  function expenseGroups(entries,relativeDays=false){
     const {today}=data.cycle;
+    const yesterday=addDays(today,-1);
     const groups=new Map();
-    for(const expense of data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4)){
+    for(const expense of entries){
       if(!groups.has(expense.day))groups.set(expense.day,[]);
       groups.get(expense.day).push(expense);
     }
-    const rows=[...groups].map(([day,expenses])=>{
-      const label=day===today?'Today':day===addDays(today,-1)?'Yesterday':pretty(day);
-      return '<section class="recent-group"><h3>'+safe(label)+'</h3>'+expenses.map(x=>expenseRow(x,false)).join('')+'</section>';
+    return [...groups].map(([day,expenses])=>{
+      const label=relativeDays&&day===today?'Today':relativeDays&&day===yesterday?'Yesterday':pretty(day);
+      return '<section class="expense-day"><h3><time datetime="'+safe(day)+'">'+safe(label)+'</time></h3>'+
+        expenses.map(expenseRow).join('')+'</section>';
     }).join('');
+  }
+  function recentExpenses(){
+    const latest=data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4);
     return '<section class="card recent-card">'+top('Recent expenses',btn('expenses','View all','smallbtn'))+
-      (rows||empty('Expenses recorded this cycle will appear here.'))+'</section>';
+      (expenseGroups(latest,true)||empty('Expenses recorded this cycle will appear here.'))+'</section>';
   }
   function home(){
     const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||
@@ -107,14 +111,10 @@ function client(installNumbers,createComponents,theme){
     if(daily) support=closed?'Daily Expense balance at the end of this cycle.':
       fmt(remaining)+' left in Daily Expense · '+daysLeft;
     if(daily&&remaining<0) support=fmt(Math.abs(remaining))+' over the Daily Expense budget'+(closed?' at cycle end.':' · '+daysLeft);
-    const topPockets=data.budgets.map(pocket=>({pocket,usage:Math.max(0,spent(pocket.id))/Math.max(1,available(pocket))}))
-      .sort((a,b)=>b.usage-a.usage).slice(0,5).map(item=>item.pocket);
     const allowance='<section class="card overview-allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+
       '</h2><p class="allowance-amount money">'+amount+'</p><p class="allowance-detail">'+support+'</p></section>';
-    return '<div class="overview-layout"><div class="overview-charts">'+allowance+dailySpendingChart(daily)+'</div><div class="overview-rail">'+
-      '<section class="card overview-pockets">'+top('Budget usage',btn('budgets','View all','smallbtn'))+
-      (data.budgets.length?pocketList(topPockets,false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets')))+
-      '</section>'+recentExpenses()+'</div></div>';
+    return '<div class="overview-layout"><div class="overview-charts">'+allowance+dailySpendingChart(daily)+'</div>'+
+      recentExpenses()+'</div>';
   }
   const dayMs=86400000;
   const addDays=(day,count)=>new Date(Date.parse(day)+dayMs*count).toISOString().slice(0,10);
@@ -254,25 +254,28 @@ function client(installNumbers,createComponents,theme){
     const hasSpending=selectedDays.some(day=>day.amount>0);
     const barBottom=56;
     const barTop=7;
+    const chartHeight=64;
     const baseline=hasRefund?(hasSpending?(barTop+barBottom)/2:barTop):barBottom;
     const step=width/elapsed;
+    const markers=[];
     const bars=selectedDays.map(({amount},index)=>{
       if(!amount)return '';
       const center=(index+.5)*step;
       const size=Math.min(cap,Math.abs(amount))/cap*(amount<0?barBottom-baseline:baseline-barTop);
       const top=amount<0?baseline:baseline-size;
-      const bar='<rect class="overview-bar" x="'+(center-step*.29)+'" y="'+top+'" width="'+step*.58+'" height="'+size+'" rx="2"/>';
-      return bar+(Math.abs(amount)>cap?'<circle class="bar-cap" cx="'+center+'" cy="'+(amount<0?top+size+3:top-3)+'" r="2.5"/>':'');
+      if(Math.abs(amount)>cap){
+        const edge=amount<0?top+size:top;
+        markers.push('<span aria-hidden="true" class="bar-cap'+(amount<0?' below':'')+'" style="left:'+
+          100*center/width+'%;top:'+100*edge/chartHeight+'%"></span>');
+      }
+      return '<rect class="overview-bar" x="'+(center-step*.29)+'" y="'+top+'" width="'+step*.58+'" height="'+size+'" rx="2"/>';
     }).join('');
-    const dailyGraphic='<svg viewBox="0 0 '+width+' 64" preserveAspectRatio="none" role="img" aria-label="Daily spending bars. Dots indicate values above the display cap.">'+
-      '<path class="bar-baseline" d="M0 '+baseline+'H'+width+'"/>'+bars+'</svg>';
+    const dailyGraphic='<svg viewBox="0 0 '+width+' '+chartHeight+'" preserveAspectRatio="none" role="img" aria-label="Daily spending bars. Dots indicate values above the display cap.">'+
+      '<path class="bar-baseline" d="M0 '+baseline+'H'+width+'"/>'+bars+'</svg>'+markers.join('');
     const dailyDays=selectedDays.map((day,index)=>({date:pretty(day.day),amount:fmt(day.amount),category:day.dailyCategory,x:100*(index+.5)/elapsed}));
-    const dailyCard='<section class="card overview-daily'+(dailyExpanded?' daily-expanded':'')+'"><div class="daily-card-head"><h2>Daily spending</h2>'+
-      (activeDays.at(-1)>cap?'<span class="cap-key"><i aria-hidden="true"></i>Capped</span>':'')+
-      '<button type="button" class="daily-expand smallbtn" aria-controls="overview-daily-chart" aria-expanded="'+dailyExpanded+'">'+
-      (dailyExpanded?'Collapse':'Expand')+' '+icon(dailyExpanded?'up':'down')+'</button></div>'+
-      '<div id="overview-daily-chart">'+chartPanel('daily',dailyGraphic,dailyDays)+
-      '<p class="daily-tap-hint">Tap a day for details</p></div></section>';
+    const dailyCard='<section class="card overview-daily"><div class="daily-card-head"><h2>Daily spending</h2>'+
+      (markers.length?'<span class="cap-key"><i aria-hidden="true"></i>Capped</span>':'')+'</div>'+
+      chartPanel('daily',dailyGraphic,dailyDays)+'<p class="daily-tap-hint">Tap a day for details</p></section>';
     return trend+dailyCard;
   }
   const personalIncome=()=>sum(data.incomes.filter(e=>e.mine&&e.scope==='personal'),e=>e.amount);
@@ -333,7 +336,7 @@ function client(installNumbers,createComponents,theme){
         (pockets.length>1?btn('reorder',reordering?'Done':'Reorder','smallbtn',scope):'')+'</div>';
       return card(top(title,controls)+(pockets.length?
         (reordering?'<p class="muted">Drag the handle or use the up and down buttons.</p><output class="msg" role="status"></output>':'')+
-        pocketList(pockets,true,reordering):empty('No '+scope+' pockets yet.')));
+        pocketList(pockets,reordering):empty('No '+scope+' pockets yet.')));
     }).join(''):Skeleton();
     const incomeTools=data?btn('import-csv','Import CSV','smallbtn'):'';
     const income=data?incomePanel():'<p class="muted">Loading income…</p>';
@@ -346,7 +349,7 @@ function client(installNumbers,createComponents,theme){
     const arrow=(direction,label,atEdge)=>'<button type="button" class="smallbtn" data-cmd="move-'+direction+
       '" data-id="'+safe(b.id)+'" aria-label="Move '+safe(b.name)+' '+direction+'"'+disabled(atEdge)+'>'+label+'</button>';
     return '<div class="pocket-sort-row" data-pocket="'+safe(b.id)+'"><span class="drag-pocket" aria-hidden="true">⠿</span><div>'+
-      budgetRow(b,true)+'</div><div class="pocket-arrows">'+arrow('up','↑',index===0)+arrow('down','↓',index===pockets.length-1)+'</div></div>';
+      budgetRow(b)+'</div><div class="pocket-arrows">'+arrow('up','↑',index===0)+arrow('down','↓',index===pockets.length-1)+'</div></div>';
   }
   async function movePocket(id,targetIndex,focusCommand){
     if(savingOrder||!data)return;
@@ -457,7 +460,7 @@ function client(installNumbers,createComponents,theme){
         '</dd></div><div><dt>Transactions</dt><dd class="money">'+rows.length+'</dd></div></dl>','expense-summary-card')+
       '<div class="workspace-split expense-workspace">'+card(top('Spending by category')+breakdown,'category-card')+
       card(top('Transactions',btn('export-expenses','Export CSV','smallbtn'))+chips+
-        (filtered.map(x=>expenseRow(x)).join('')||empty('No transactions in this view.')),'transactions-card')+'</div>';
+        (expenseGroups(filtered)||empty('No transactions in this view.')),'transactions-card')+'</div>';
   }
   const value=x=>Number(x.quantity)*Number(x.price)*Number(x.fx);
   const key=x=>JSON.stringify([x.name,x.platform]);
@@ -652,7 +655,7 @@ function client(installNumbers,createComponents,theme){
     dialog.showModal();
   }
   function switchMonth(next){
-   selected=next;category='';selectedAssetMonth='';activeScrub=null;dailyExpanded=false;data=null;loadError='';signInRequired=false;
+   selected=next;category='';selectedAssetMonth='';activeScrub=null;data=null;loadError='';signInRequired=false;
    history.replaceState(null,'',location.pathname+query()+location.hash);draw();refresh();
   }
   function accountMenu(mobile=false){
@@ -1134,15 +1137,7 @@ function client(installNumbers,createComponents,theme){
     if(segment){
       const details=document.getElementById(segment.getAttribute('aria-controls'));
       details.open=!details.open;
-      return;
     }
-    const toggle=event.target.closest('.daily-expand');
-    if(!toggle)return;
-    dailyExpanded=!dailyExpanded;
-    toggle.closest('.overview-daily').classList.toggle('daily-expanded',dailyExpanded);
-    toggle.setAttribute('aria-expanded',String(dailyExpanded));
-    toggle.innerHTML=(dailyExpanded?'Collapse':'Expand')+' '+icon(dailyExpanded?'up':'down');
-    if(!dailyExpanded)clearScrub(toggle.closest('.overview-daily').querySelector('[data-scrub]'));
   });
   root.addEventListener('toggle',event=>{
     if(!event.target.matches('.allocation-entry-row details'))return;

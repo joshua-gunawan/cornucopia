@@ -13,11 +13,19 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  sql.exec(readFileSync('drizzle/0006_shared_defaults.sql','utf8'));
  sql.exec(readFileSync('drizzle/0007_budget_plans.sql','utf8'));
  sql.exec(readFileSync('drizzle/0009_allocation_notes.sql','utf8'));
+ sql.exec(readFileSync('drizzle/0010_pocket_types.sql','utf8'));
  const DB={prepare(statement){return {bind(...args){const stmt=sql.prepare(statement);return {all:()=>({results:stmt.all(...args)}),first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})}}}},batch(queries){sql.exec('BEGIN');try{const result=queries.map(q=>q.run());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}}};
  const get=async(user)=> (await api(new Request('https://test/api/state?cycle=2026-12-02'),{DB},user)).json();
  const post=(user,action,x)=>api(new Request('https://test/api/'+action,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(x)}),{DB},user);
  const first=await get('a');assert.equal(first.cycle.start,'2026-11-28');assert.deepEqual(first.budgets.map(b=>b.name),['Daily Expense','Wants','Hangout','Groceries','Gifts','Car Expense','Self-care / Fashion','Rent','Transport','Utilities','Others','Laundry']);
- assert.equal((await post('a','budget',{request_id:'car',name:'Car',scope:'shared',limit_idr:2000000,start:'2026-11-28'})).status,200);
+ assert.deepEqual(first.budgets.map(b=>b.type),['needs','wants','wants','needs','unassigned','needs','unassigned','needs','needs','needs','unassigned','needs']);
+ const newPocket={request_id:'car',name:'Car',scope:'shared',limit_idr:2000000,start:'2026-11-28'};
+ assert.equal((await post('a','budget',newPocket)).status,200);
+ assert.equal((await get('a')).budgets.find(b=>b.id==='car').type,'unassigned');
+ assert.equal((await post('a','budget',{...newPocket,id:'car',type:'needs'})).status,200);
+ assert.equal((await post('a','budget',{...newPocket,id:'car'})).status,200);
+ assert.equal((await post('a','budget',{...newPocket,id:'car',type:'invalid'})).status,400);
+ assert.equal((await get('b')).budgets.find(b=>b.id==='car').type,'needs');
  const purchase={budget_id:'car',amount:500000,category:'Transport',note:'Petrol',day:'2026-12-01',request_id:'p'};
  await post('b','expense',purchase);await post('b','expense',purchase);
  const mine=await get('a');assert.equal(mine.expenses.length,1);assert.equal(mine.expenses[0].mine,0);assert.equal(mine.budgets.find(b=>b.id==='car').limit_idr,2000000);
@@ -151,11 +159,13 @@ test('household pockets merge into the existing shared ID for both accounts', as
  INSERT INTO pocket_adjustments VALUES ('j','b1','2025-02-02',55,5,'b');`);
  sql.exec(readFileSync('drizzle/0006_shared_defaults.sql','utf8'));
  sql.exec(readFileSync('drizzle/0007_budget_plans.sql','utf8'));
+ sql.exec(readFileSync('drizzle/0010_pocket_types.sql','utf8'));
  const {pocketLedger}=await import('./pockets.mjs');
  for(const user of ['a','b']){
   const read=sql.prepare(pocketLedger+"SELECT * FROM selected WHERE name='Groceries'");
   const rows=read.all('2025-01-28','2025-02-27',user);
   assert.equal(rows.length,1);assert.equal(rows[0].id,'s');assert.equal(rows[0].scope,'shared');
+  assert.equal(rows[0].type,'needs');
   assert.equal(rows[0].bank_balance,170);
   assert.equal(read.get('2025-02-28','2025-03-27',user).opening,90);
  }

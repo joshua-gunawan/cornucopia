@@ -35,6 +35,8 @@ function client(installNumbers,createComponents,theme){
   }
   const pretty=d=>d?new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}):'';
   const btn=(action,text,cl='btn',id='')=>'<button type="button" class="'+cl+'" data-cmd="'+action+'" data-id="'+safe(id)+'">'+text+'</button>';
+  const inboxMark=count=>'<span class="inbox-symbol" aria-hidden="true">'+icon('inbox')+
+    '<span class="inbox-count">'+count+'</span></span>';
   const {Card:card,EmptyState:empty,ListRow,ProgressBar,Chip:expenseChip,SegmentedControl,Skeleton,PageHeader,Sidebar,BottomNav,PageShell,Modal}=createComponents({icon,safe});
   const iconAction=(action,key,label,id)=>btn(action,icon(key)+'<span class="sr">'+safe(label)+'</span>','iconbtn row-action',id);
   const sum=(arr,fn)=>arr.reduce((v,r)=>v+Number(fn(r)||0),0);
@@ -43,7 +45,6 @@ function client(installNumbers,createComponents,theme){
   const available=b=>Number(b.limit_idr)+Number(b.opening||0)+Number(b.adjustment||0);
   const balance=b=>available(b)-spent(b.id);
   const top=(title,extra='')=>'<div class="topline"><h2>'+title+'</h2>'+extra+'</div>';
-  const metric=(label,value,glyph,gold=false)=>card('<div class="metric"><div class="glyph '+(gold?'gold':'')+'">'+icon(glyph)+'</div><div><span>'+label+'</span><b class="money">'+value+'</b></div></div>');
   function budgetRow(b,editable){
     const cost=spent(b.id);
     const match=editable&&data.cycle.start<=data.cycle.today?btn('match-pocket','Match bank balance','smallbtn',b.id):'';
@@ -67,13 +68,17 @@ function client(installNumbers,createComponents,theme){
     return '<div class="spread bartext"><span>Pocket</span><span>Remaining</span></div>'+pockets.map((b,i)=>reordering?pocketOrderRow(b,i,pockets):budgetRow(b,editable)).join('');
   }
 
-  function expenseRow(x){
-    const name=x.note||x.category;
-    const details=pretty(x.day)+' · '+(getBudget(x.budget_id)?.name||'Budget')+' · '+x.category;
-    const label='<span class="expense-copy"><strong>'+safe(name)+'</strong><small>'+safe(details)+'</small></span>';
-    return ListRow(
-      (x.mine?btn('edit-expense',label+'<span class="recent-edit">'+icon('edit')+'</span><span class="sr">Edit expense</span>','plain',x.id):label)+
-      '<strong class="money">'+fmt(x.amount)+'</strong>','expense-row');
+  const expenseGlyphs={Food:'food',Transport:'transit',Rent:'home',Utilities:'utility','Gifts / Charity':'gift',Fashion:'fashion',Wants:'gift'};
+  function expenseRow(x,showDay=true){
+    const original=x.note||x.category;
+    const name=original===original.toUpperCase()||original===original.toLowerCase()?
+      original.toLowerCase().replace(/(^|[\s-])\p{L}/gu,letter=>letter.toUpperCase()):original;
+    const details=[x.category,getBudget(x.budget_id)?.name||'Budget',showDay?pretty(x.day):''].filter(Boolean).join(' · ');
+    const copy='<span class="recent-glyph">'+icon(expenseGlyphs[x.category]||'expenses')+'</span>'+
+      '<span class="recent-copy"><strong>'+safe(name)+'</strong><small>'+safe(details)+'</small></span>';
+    return ListRow((x.mine?btn('edit-expense',copy+'<span class="recent-edit">'+icon('edit')+
+      '</span><span class="sr">Edit expense</span>','recent-entry',x.id):'<div class="recent-entry">'+copy+'</div>')+
+      '<strong class="money">'+fmt(x.amount)+'</strong>','overview-expense expense-row');
   }
   function recentExpenses() {
     const {today}=data.cycle;
@@ -82,20 +87,9 @@ function client(installNumbers,createComponents,theme){
       if(!groups.has(expense.day))groups.set(expense.day,[]);
       groups.get(expense.day).push(expense);
     }
-    const glyphs={Food:'food',Transport:'transit',Rent:'home',Utilities:'utility','Gifts / Charity':'gift',Fashion:'fashion',Wants:'gift'};
     const rows=[...groups].map(([day,expenses])=>{
       const label=day===today?'Today':day===addDays(today,-1)?'Yesterday':pretty(day);
-      return '<section class="recent-group"><h3>'+safe(label)+'</h3>'+expenses.map(x=>{
-        const original=x.note||x.category;
-        const name=original===original.toUpperCase()||original===original.toLowerCase()?
-          original.toLowerCase().replace(/(^|[\s-])\p{L}/gu,letter=>letter.toUpperCase()):original;
-        const details=[x.category,getBudget(x.budget_id)?.name||'Budget'].join(' · ');
-        const copy='<span class="recent-glyph">'+icon(glyphs[x.category]||'expenses')+'</span>'+
-          '<span class="recent-copy"><strong>'+safe(name)+'</strong><small>'+safe(details)+'</small></span>';
-        return '<div class="overview-expense">'+(x.mine?btn('edit-expense',copy+
-          '<span class="recent-edit">'+icon('edit')+'</span><span class="sr">Edit expense</span>','recent-entry',x.id):
-          '<div class="recent-entry">'+copy+'</div>')+'<strong class="money">'+fmt(x.amount)+'</strong></div>';
-      }).join('')+'</section>';
+      return '<section class="recent-group"><h3>'+safe(label)+'</h3>'+expenses.map(x=>expenseRow(x,false)).join('')+'</section>';
     }).join('');
     return '<section class="card recent-card">'+top('Recent expenses',btn('expenses','View all','smallbtn'))+
       (rows||empty('Expenses recorded this cycle will appear here.'))+'</section>';
@@ -114,13 +108,15 @@ function client(installNumbers,createComponents,theme){
       fmt(remaining)+' left in Daily Expense · '+daysLeft;
     if(daily&&remaining<0) support=fmt(Math.abs(remaining))+' over the Daily Expense budget'+(closed?' at cycle end.':' · '+daysLeft);
     const count=isCurrent?data.suggestions.length:0;
+    const topPockets=data.budgets.map(pocket=>({pocket,usage:Math.max(0,spent(pocket.id))/Math.max(1,available(pocket))}))
+      .sort((a,b)=>b.usage-a.usage).slice(0,5).map(item=>item.pocket);
     const allowance='<section class="card overview-allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+
       '</h2><p class="allowance-amount money">'+amount+'</p><p class="allowance-detail">'+support+'</p>'+
-      btn('inbox',icon('inbox')+'<span>Review suggestions</span><span class="suggestions-count">'+count+'</span>'+icon('next'),
+      btn('inbox',inboxMark(count)+'<span>Review suggestions<span class="sr">, '+count+' pending</span></span>'+icon('next'),
         'suggestions-link'+(count?' has-suggestions':''))+'</section>';
     return '<div class="overview-layout"><div class="overview-charts">'+allowance+dailySpendingChart(daily)+'</div><div class="overview-rail">'+
       '<section class="card overview-pockets">'+top('Budget usage',btn('budgets','View all','smallbtn'))+
-      (data.budgets.length?pocketList(data.budgets,false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets')))+
+      (data.budgets.length?pocketList(topPockets,false):empty('Your budget limits and spending will appear here.',btn('budgets','Open budgets')))+
       '</section>'+recentExpenses()+'</div></div>';
   }
   const dayMs=86400000;
@@ -279,9 +275,42 @@ function client(installNumbers,createComponents,theme){
      '<div class="sectionbuttons">'+btn('income','Add income')+btn('allocate','Allocate income')+
        (canCopy?btn('copy','Copy previous month'):'')+'</div></div>';
   }
+  const allocationTypes=[['needs','Needs'],['wants','Wants'],['savings','Savings'],['unassigned','Unassigned']];
+  function allocationInsight(){
+    const heading=top('Allocation');
+    if(!data)return card(heading+'<p class="muted" role="status">Loading allocations…</p>');
+    if(amountsHidden)return card(heading+empty('Amounts are hidden.'));
+    const groups=allocationTypes.map(([type,label])=>{
+      const pockets=data.budgets.filter(b=>(b.type||'unassigned')===type&&b.my_allocation>0);
+      return {type,label,pockets,amount:sum(pockets,b=>b.my_allocation)};
+    });
+    const total=sum(groups,g=>g.amount);
+    if(!total)return card(heading+empty('Allocated income will appear here.'));
+    // Distribute leftover percentage points to the largest fractions so the display totals 100.
+    const exact=groups.map(g=>100*g.amount/total);
+    const rounded=exact.map(Math.floor);
+    const rank=exact.map((_,index)=>index).sort((a,b)=>(exact[b]-rounded[b])-(exact[a]-rounded[a]));
+    for(const index of rank.slice(0,100-sum(rounded,n=>n)))rounded[index]++;
+    const bar=groups.filter(g=>g.amount>0).map(g=>
+      '<button type="button" class="allocation-segment '+g.type+'" data-allocation-type="'+g.type+
+      '" aria-label="'+g.label+' allocation" aria-controls="allocation-'+g.type+'" aria-expanded="false" style="flex-grow:'+
+      (100*g.amount/total)+'"></button>').join('');
+    const items=groups.map((g,index)=>{
+      if(g.type==='unassigned'&&!g.amount)return '';
+      const summary='<span class="allocation-name"><i class="allocation-dot '+g.type+'" aria-hidden="true"></i>'+g.label+'</span>'+
+        '<strong class="money">'+fmt(g.amount)+'</strong><span>'+rounded[index]+'%</span>';
+      const breakdown=g.pockets.map(b=>'<li><span>'+safe(b.name)+'</span><strong class="money">'+fmt(b.my_allocation)+'</strong></li>').join('');
+      return '<div class="allocation-entry-row"><details id="allocation-'+g.type+'"><summary>'+summary+'</summary>'+
+        (breakdown?'<ul>'+breakdown+'</ul>':'<p class="muted">No allocated pockets.</p>')+'</details>'+
+        (g.type==='unassigned'?btn('allocation-types','Set types','smallbtn'):'')+'</div>';
+    }).join('');
+    return card(heading+'<div class="allocation-bar" role="group" aria-label="Allocation breakdown">'+bar+
+      '<i class="allocation-tick" aria-hidden="true"></i><i class="allocation-tick" aria-hidden="true"></i></div>'+
+      '<div class="allocation-rows">'+items+'</div><p class="muted allocation-note">50/30/20 is a common guide, not a rule.</p>','allocation-card');
+  }
   let reorderScope='', dragPocket, savingOrder=false;
   function budgets(){
-    const sections=['personal','shared'].map(scope=>{
+    const sections=data?['personal','shared'].map(scope=>{
       const pockets=data.budgets.filter(b=>b.scope===scope);
       const title=scope==='personal'?'Personal pockets':'Shared pockets';
       const reordering=reorderScope===scope;
@@ -290,9 +319,12 @@ function client(installNumbers,createComponents,theme){
       return card(top(title,controls)+(pockets.length?
         (reordering?'<p class="muted">Drag the handle or use the up and down buttons.</p><output class="msg" role="status"></output>':'')+
         pocketList(pockets,true,reordering):empty('No '+scope+' pockets yet.')));
-    }).join('');
-    return '<div class="budget-layout"><div class="stack pocket-grid">'+sections+
-      '</div><aside class="stack">'+card(top('Income',btn('import-csv','Import CSV','smallbtn'))+incomePanel())+'</aside></div>';
+    }).join(''):Skeleton();
+    const incomeTools=data?btn('import-csv','Import CSV','smallbtn'):'';
+    const income=data?incomePanel():'<p class="muted">Loading income…</p>';
+    return '<div class="budget-layout"><aside class="stack budget-rail">'+
+      card(top('Income',incomeTools)+income)+allocationInsight()+
+      '</aside><div class="stack pocket-grid">'+sections+'</div></div>';
   }
   function pocketOrderRow(b,index,pockets){
     const disabled=direction=>direction?' disabled':'';
@@ -372,11 +404,12 @@ function client(installNumbers,createComponents,theme){
       const change=row.previous>0?(row.amount-row.previous)/row.previous:null;
       const difference=change===null?(row.previous===0&&row.amount>0?'New':'—'):
         (change>0?'+':'')+percent(change);
-      return '<li><span class="category-name"><i class="category-dot" aria-hidden="true"'+
+      return '<li><button type="button" class="category-choice" data-cmd="category" data-id="'+safe(row.name)+
+        '" aria-pressed="'+(category===row.name)+'"><span class="category-name"><i class="category-dot" aria-hidden="true"'+
         ((!amountsHidden&&share!==null)?' style="--slice:'+color+'"':'')+'></i>'+safe(row.name)+'</span>'+
         '<span class="category-amount">'+compactMoney(row.amount)+'</span>'+
         '<span><span class="sr">Share </span>'+(amountsHidden?mask:share===null?'—':percent(share))+'</span>'+
-        '<span><span class="sr">Change </span>'+(amountsHidden?mask:difference)+'</span></li>';
+        '<span><span class="sr">Change </span>'+(amountsHidden?mask:difference)+'</span></button></li>';
     }).join('');
     const excluded=ordered.some(row=>row.amount<0);
     const fill=slices.length===1?'var(--chart-1)':'conic-gradient('+slices.join(',')+')';
@@ -398,18 +431,18 @@ function client(installNumbers,createComponents,theme){
     const compareThrough=asOf===end?previousEnd:addDays(previous,Math.min(elapsed,cycleDays(previous,previousEnd))-1);
     const current=rows.filter(x=>x.day<=asOf);
     const prior=data.previousExpenses.filter(x=>inExpenseScope(x)&&x.day<=compareThrough);
-    const categories=[...new Set(rows.map(x=>x.category))].sort((a,b)=>a.localeCompare(b));
+    const categories=[...new Set([...rows.map(x=>x.category),category].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     const filtered=rows.filter(x=>!category||x.category===category).sort((a,b)=>b.day.localeCompare(a.day));
     const chips=categories.length?'<div class="chip-strip transaction-filters" role="group" aria-label="Transaction category">'+
       expenseChip('category','','All categories',!category)+categories.map(name=>expenseChip('category',name,name,category===name)).join('')+'</div>':'';
     const breakdown=elapsed?expenseBreakdown(current,prior,compareThrough):empty('This cycle hasn’t started.');
     return '<div class="chip-strip filters" role="group" aria-label="Expense scope">'+
       ['All','Personal','Shared'].map(s=>expenseChip('scope',s,s,scope===s)).join('')+'</div>'+
-      '<div class="stats">'+metric('Confirmed spending',fmt(sum(rows,x=>x.amount)),'expenses')+
-      metric('Transactions',String(rows.length),'budgets',true)+'</div><div class="workspace-split">'+
+      card('<dl class="expense-summary"><div><dt>Confirmed spending</dt><dd class="money">'+fmt(sum(rows,x=>x.amount))+
+        '</dd></div><div><dt>Transactions</dt><dd class="money">'+rows.length+'</dd></div></dl>','expense-summary-card')+
+      '<div class="workspace-split expense-workspace">'+card(top('Spending by category')+breakdown,'category-card')+
       card(top('Transactions',btn('export-expenses','Export CSV','smallbtn'))+chips+
-        (filtered.map(x=>expenseRow(x)).join('')||empty('No transactions in this view.')))+
-      card(top('Spending by category')+breakdown)+'</div>';
+        (filtered.map(x=>expenseRow(x)).join('')||empty('No transactions in this view.')),'transactions-card')+'</div>';
   }
   const value=x=>Number(x.quantity)*Number(x.price)*Number(x.fx);
   const key=x=>JSON.stringify([x.name,x.platform]);
@@ -626,8 +659,7 @@ function client(installNumbers,createComponents,theme){
     const visibility=amountsHidden?'Show amounts':'Hide amounts';
     const count=data?.cycle.isCurrent?data.suggestions.length:0;
     const inboxShortcut='<button type="button" class="iconbtn inbox-shortcut'+(count?' has-suggestions':'')+
-      '" data-cmd="inbox" aria-label="Review suggestions, '+count+' pending" title="Review suggestions">'+icon('inbox')+
-      '<span aria-hidden="true" class="inbox-count">'+count+'</span></button>';
+      '" data-cmd="inbox" aria-label="Review suggestions, '+count+' pending" title="Review suggestions">'+inboxMark(count)+'</button>';
     const actions=(canLog?btn('expense',icon('plus')+' Add expense','action desktop-log'):'')+inboxShortcut+
       '<button type="button" class="iconbtn amount-toggle" data-cmd="toggle-amounts" aria-label="'+visibility+
       '" aria-pressed="'+amountsHidden+'" title="'+visibility+'">'+icon(amountsHidden?'eyeOff':'eye')+'</button>'+accountMenu(true);
@@ -638,7 +670,7 @@ function client(installNumbers,createComponents,theme){
       cycle:monthBar(),sidebar:Sidebar(tabs,tab,accountMenu()),bottom:BottomNav(tabs,tab,canLog),
       header:PageHeader(tabs[tab],description,actions),
       layout:tab==='home'?'overview-page':tab==='inbox'?'list-page':'workspace-page',
-      body:warning+(data?({home,budgets,expenses,assets,inbox})[tab]():(loadError?'':Skeleton()))
+      body:warning+(data?({home,budgets,expenses,assets,inbox})[tab]():(loadError?'':tab==='budgets'?budgets():Skeleton()))
     });
     if(openAccount)root.querySelector('.'+openAccount).open=true;
     const categoryStrip=root.querySelector('.transaction-filters');
@@ -839,6 +871,14 @@ function client(installNumbers,createComponents,theme){
   const scopeList=[['personal','Personal'],['shared','Shared']];
   const classes=assetGroups.flatMap(g=>g[1]);
   function open(cmd,id){
+    if(cmd==='allocation-types'){
+      const unassigned=data.budgets.filter(b=>(b.type||'unassigned')==='unassigned');
+      dialog.innerHTML=Modal('Set allocation types',unassigned.map(b=>ListRow(
+        btn('budget','<span>'+safe(b.name)+'</span><span class="recent-edit">'+icon('edit')+
+          '</span><span class="sr">Edit pocket</span>','plain',b.id),'allocation-edit-row')).join(''));
+      dialog.showModal();
+      return;
+    }
     if(cmd==='mail-relays'){openMailRelays();return}
     if(cmd==='import-csv'||cmd==='import-assets'){openCsvImport(cmd==='import-assets');return}
     const today=data.cycle.asOf;
@@ -898,14 +938,17 @@ function client(installNumbers,createComponents,theme){
     if(cmd==='budget'||cmd==='daily'){
       const pocket=data.budgets.find(b=>b.id===id);
       const initialScope=pocket?.scope||(id==='shared'?'shared':'personal');
+      const settingAllocationType=dialog.open;
       modal(pocket?'Edit pocket':'Create pocket',
         field('name','Pocket name','text',pocket?.name||(cmd==='daily'?'Daily Expense':''),'maxlength="80"')+
         (pocket?'<p class="muted">'+safe(initialScope)+' pocket</p>':select('scope','Visibility',scopeList,initialScope))+
         field('limit_idr','Cycle allocation (IDR)','number',pocket?.base_limit??pocket?.limit_idr??0,'min="0" step="1"')+
         '<p class="muted" data-funded hidden>Use Allocate income to fund this pocket.</p>'+
+        select('type','Allocation type',allocationTypes,pocket?.type||'unassigned')+
         select('rollover','At month end',[['reset','Reset remaining balance'],['rollover','Carry positive balance forward']],pocket?.rollover?'rollover':'reset'),
         'budget','Save pocket',pocket?{id:pocket.id,scope:pocket.scope}:{});
       const form=dialog.querySelector('form'),limit=form.elements.limit_idr;
+      if(settingAllocationType)form.elements.type.focus();
       function updateFunding(){
         const funded=personalIncome()>0;
         limit.readOnly=funded;
@@ -1070,6 +1113,12 @@ function client(installNumbers,createComponents,theme){
       }
       return;
     }
+    const segment=event.target.closest('[data-allocation-type]');
+    if(segment){
+      const details=document.getElementById(segment.getAttribute('aria-controls'));
+      details.open=!details.open;
+      return;
+    }
     const toggle=event.target.closest('.daily-expand');
     if(!toggle)return;
     dailyExpanded=!dailyExpanded;
@@ -1078,6 +1127,11 @@ function client(installNumbers,createComponents,theme){
     toggle.innerHTML=(dailyExpanded?'Collapse':'Expand')+' '+icon(dailyExpanded?'up':'down');
     if(!dailyExpanded)clearScrub(toggle.closest('.overview-daily').querySelector('[data-scrub]'));
   });
+  root.addEventListener('toggle',event=>{
+    if(!event.target.matches('.allocation-entry-row details'))return;
+    const controls=root.querySelector('[aria-controls="'+event.target.id+'"]');
+    controls?.setAttribute('aria-expanded',String(event.target.open));
+  },true);
   root.addEventListener('change',event=>{
     if(!event.target.matches('[data-asset-month]'))return;
     selectedAssetMonth=event.target.value;
@@ -1098,11 +1152,12 @@ function client(installNumbers,createComponents,theme){
     }
   });
   document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(!el)return;const cmd=el.dataset.cmd,id=el.dataset.id;if(cmd==='current-inbox'){switchMonth('');return}if(cmd==='month'){chooseMonth();return}if(cmd==='previous'||cmd==='next'){stepMonth(cmd==='previous'?-1:1);return}if(cmd in tabs){tab=cmd;location.hash=cmd;category='';draw();return}if(cmd==='toggle-amounts'){
-    const expanded=[...root.querySelectorAll('details')].map(el=>el.open);
+    const preserved='details:not(.allocation-entry-row details)';
+    const expanded=[...root.querySelectorAll(preserved)].map(el=>el.open);
     amountsHidden=!amountsHidden;
     try{localStorage.setItem('cornucopia:hide-amounts',String(amountsHidden))}catch{}
     draw();
-    root.querySelectorAll('details').forEach((el,index)=>{el.open=expanded[index]});
+    root.querySelectorAll(preserved).forEach((el,index)=>{el.open=expanded[index]});
     root.querySelector('.amount-toggle').focus({preventScroll:true});
     return;
   }if(cmd==='retry'){refresh();return}if(cmd==='close'){dialog.close();return}if(cmd==='scope'||cmd==='category'){
@@ -1113,7 +1168,8 @@ function client(installNumbers,createComponents,theme){
     }
     else category=id;
     draw();
-    root.querySelector('[data-cmd="'+cmd+'"][aria-pressed="true"]')?.focus({preventScroll:true});
+    const origin=el.matches('.category-choice')?'.category-choice':'button.pill';
+    root.querySelector(origin+'[data-cmd="'+cmd+'"][aria-pressed="true"]')?.focus({preventScroll:true});
     return;
   }if(cmd.startsWith('export-')){csv(cmd.slice(7));return}open(cmd,id)});
   dialog.addEventListener('close',()=>dialog.classList.remove('expense-sheet'));

@@ -29,7 +29,7 @@ balances(id,start,opening) AS (
  FROM balances b JOIN activity a ON a.id=b.id AND a.start=b.start,params WHERE b.start<target
 ),
 selected AS (
- SELECT v.id,v.name,v.scope,a.allocation AS limit_idr,a.rollover,a.adjustment,b.opening,
+ SELECT v.id,v.name,v.scope,v.type,a.allocation AS limit_idr,a.rollover,a.adjustment,b.opening,
  b.opening+a.allocation+a.adjustment-a.spent AS bank_balance
  FROM balances b JOIN visible v ON v.id=b.id JOIN activity a ON a.id=b.id AND a.start=b.start,params WHERE b.start=target
 )

@@ -35,6 +35,14 @@ const prefix=secure?'__Host-corn-':'corn-';
 const token=()=>randomBytes(32).toString('hex');
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const file=name=>fileURLToPath(new URL(name,import.meta.url));
+const iconOptions={maxAge:'1d'};
+app.get('/favicon.ico',(req,res)=>res.sendFile(file('./icons/favicon.ico'),iconOptions));
+app.get('/apple-touch-icon.png',(req,res)=>res.sendFile(file('./icons/apple-touch-icon.png'),iconOptions));
+app.use('/icons',express.static(file('./icons'),{...iconOptions,index:false,redirect:false}));
+app.get('/manifest.webmanifest',(req,res)=>res.type('application/manifest+json').json({
+  name:'Cornucopia',short_name:'Cornucopia',display:'standalone',start_url:'/',
+  icons:[192,512].map(size=>({src:'/icons/icon-'+size+'.png',sizes:size+'x'+size,type:'image/png'}))
+}));
 let ready;
 app.use(cookies(),express.text({type:'application/json',limit:'1mb'}));
 app.use(async(req,res,next)=>{
@@ -183,8 +191,7 @@ app.use('/api',async(req,res)=>{
   const result=await api(request,{DB},subject,email);
   res.status(result.status).type('application/json').send(await result.text());
 });
-app.get('/manifest.webmanifest',(req,res)=>res.json({name:'Cornucopia',short_name:'Cornucopia',display:'standalone',start_url:'/'}));
-app.get('/',(req,res)=>res.send(shell().replace('</head>','<link rel="manifest" href="/manifest.webmanifest"></head>')));
+app.get('/',(req,res)=>res.send(shell()));
 app.get('/imports',(req,res)=>res.send(importPage));
 app.get('/tokens.css',(req,res)=>res.sendFile(file('./tokens.css')));
 app.get('/theme.css',(req,res)=>res.sendFile(file('./theme.css')));

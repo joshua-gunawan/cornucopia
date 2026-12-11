@@ -252,12 +252,13 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
  border-inline-start:1px dashed var(--field-border);pointer-events:none}
 .scrub-dot{position:absolute;top:var(--guide-y);left:-1px;transform:translate(-50%,-50%);width:9px;height:9px;
  border:2px solid var(--surface);border-radius:50%;background:var(--action);box-shadow:0 0 0 1px var(--action)}
-.scrub-tooltip{position:absolute;z-index:1;left:clamp(80px,var(--guide-x),calc(100% - 80px));top:var(--s2);
- transform:translateX(-50%);max-width:min(152px,100%);padding:var(--s2);border:1px solid var(--border);border-radius:8px;
+.scrub-tooltip{--tooltip-width:min(13rem,calc(100% - 2 * var(--s2)));--tooltip-inset:calc(var(--tooltip-width) / 2 + var(--s2));
+ position:absolute;z-index:1;left:clamp(var(--tooltip-inset),var(--guide-x),calc(100% - var(--tooltip-inset)));top:var(--s2);
+ transform:translateX(-50%);width:var(--tooltip-width);padding:var(--s2);border:1px solid var(--border);border-radius:8px;
  background:var(--surface);color:var(--secondary);font-size:var(--type-caption);line-height:1.25;
  text-align:center;box-shadow:var(--shadow);pointer-events:none;overflow-wrap:anywhere}
 .scrub-tooltip:not([hidden]){display:grid;gap:2px}
-.scrub-tooltip strong{color:var(--ink);font-size:var(--type-label);font-weight:600}
+.scrub-tooltip strong{color:var(--ink);font-size:var(--type-label);font-weight:600;white-space:nowrap}
 .overview-daily{position:relative;padding-block:var(--s3)}
 .daily-card-head{display:flex;justify-content:space-between;align-items:center;gap:var(--s2)}
 .daily-card-head h2{font-size:var(--type-heading)}

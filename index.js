@@ -189,6 +189,11 @@ app.use('/api',async(req,res)=>{
   const {email,subject}=res.locals.session;
   const request=new Request(origin+req.originalUrl,{method:req.method,headers:{'content-type':req.get('content-type')||'','origin':origin},body:req.method==='POST'?req.body:undefined});
   const result=await api(request,{DB},subject,email);
+  const filename=result.headers.get('Content-Disposition');
+  if(filename){
+    return res.status(result.status).set('Content-Disposition',filename).type(result.headers.get('Content-Type'))
+      .send(Buffer.from(await result.arrayBuffer()));
+  }
   res.status(result.status).type('application/json').send(await result.text());
 });
 app.get('/',(req,res)=>res.send(shell()));

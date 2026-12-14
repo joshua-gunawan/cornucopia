@@ -1,4 +1,5 @@
 import {pocketLedger} from './pockets.mjs';
+import {monthlyReport, spendingCategories} from './monthly-report.mjs';
 class InputError extends Error {}
 function check(condition,message){if(!condition) throw new InputError(message)}
 function string(v,max=160){check(typeof v==='string' && v.trim() && v.trim().length<=max,'Please check the text fields.');return v.trim()}
@@ -32,6 +33,38 @@ export async function api(req,env,user,email=''){
  const ownContributionSQL="COALESCE((SELECT amount FROM shared_contributions WHERE budget_id=b.id AND start=? AND owner=?),0)";
  const personalIncomeSQL="SELECT COALESCE(SUM(amount),0) FROM income_entries WHERE scope='personal' AND start=? AND owner=?";
  const personalId='daily-'+user;
+ if(action==='monthly-report' && ['GET','POST'].includes(req.method)){
+  let overrides=new Map();
+  if(req.method==='POST'){
+   check(req.headers.get('content-type')?.includes('application/json'),'Expected JSON.');
+   const origin=req.headers.get('origin');check(!origin||origin===url.origin,'Invalid origin.');
+   const {categories}=await req.json().catch(()=>null)||{};
+   check(Array.isArray(categories)&&categories.every(pair=>Array.isArray(pair)&&pair.length===2&&
+     typeof pair[0]==='string'&&(pair[1]===''||spendingCategories.includes(pair[1]))),'Review the report categories.');
+   overrides=new Map(categories);
+  }
+  const [incomes,pockets,expenses]=await Promise.all([
+   rows("SELECT name,income_type,amount FROM income_entries WHERE start=? AND owner=? ORDER BY rowid",period.start,user),
+   rows(`SELECT b.id,b.name,b.type,COALESCE(CASE WHEN b.scope='shared' THEN c.amount ELSE l.amount END,0) allocation,
+    COALESCE(n.note,'') note FROM budgets b
+    LEFT JOIN limits_by_cycle l ON l.budget_id=b.id AND l.start=?
+    LEFT JOIN shared_contributions c ON c.budget_id=b.id AND c.start=? AND c.owner=?
+    LEFT JOIN allocation_notes n ON n.budget_id=b.id AND n.start=? AND n.owner=?
+    WHERE b.owner=? OR b.scope='shared'`,period.start,period.start,user,period.start,user,user),
+   rows(`SELECT e.id,e.budget_id,e.amount,e.category,e.note,e.day FROM expenses e
+    LEFT JOIN budgets b ON b.id=e.budget_id WHERE e.owner=? AND (b.owner=? OR b.scope='shared' OR e.budget_id IS NULL)
+    AND e.day BETWEEN ? AND ? ORDER BY e.day,e.rowid`,user,user,period.start,asOf)
+  ]);
+  const expenseIds=new Set(expenses.map(expense=>expense.id));
+  check([...overrides.keys()].every(id=>expenseIds.has(id)),'One of the selected expenses changed. Reopen the report and review it again.');
+  const report=monthlyReport({period,asOf,incomes,pockets,expenses,overrides});
+  if(req.method==='GET')return response({report,categories:spendingCategories});
+  const {writeMonthlyWorkbook,spreadsheetMime}=await import('./monthly-workbook.mjs');
+  return new Response(await writeMonthlyWorkbook(report),{headers:{
+   'Content-Type':spreadsheetMime,'Content-Disposition':'attachment; filename="cornucopia-'+period.end.slice(0,7)+'.xlsx"',
+   'Cache-Control':'private, no-store'
+  }});
+ }
  if(req.method==='GET' && action==='state'){
  await q("INSERT OR IGNORE INTO budgets(id,owner,name,scope,type) VALUES(?,?,?,'personal','needs')",personalId,user,'Daily Expense').run();
  // Keep existing default IDs stable when the display order changes.

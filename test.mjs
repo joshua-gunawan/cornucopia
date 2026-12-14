@@ -2,7 +2,61 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
+import {strFromU8,unzipSync} from 'fflate';
 import {api} from './api.mjs';
+import {monthlyReport} from './monthly-report.mjs';
+import {writeMonthlyWorkbook} from './monthly-workbook.mjs';
+
+test('monthly workbook preserves actual spending, legacy funding and category overrides',async()=>{
+ const period={start:'2026-11-28',end:'2026-12-27'};
+ const pockets=[
+  {id:'daily',name:'Daily Expense',type:'needs',allocation:2500000},
+  {id:'car',name:'Car Expense',type:'needs',allocation:500000},
+  {id:'hangout',name:'Hangout',type:'wants',allocation:300000},
+  {id:'groceries',name:'Groceries',type:'needs',allocation:0},
+  {id:'save',name:'Savings & Investment',type:'savings',allocation:1000000}
+ ];
+ const incomes=[{name:'Salary',income_type:'Salary',amount:5000000}];
+ const expense=(id,budget_id,amount,category,note)=>({id,budget_id,amount,category,note,day:'2026-12-02'});
+ const expenses=[
+  expense('a','car',200000,'Transport','Petrol'),expense('b','daily',37500,'Food','Lunch'),
+  expense('c',null,97900,'Food','Unbudgeted meal'),expense('d','hangout',117000,'Food','Dinner out'),
+  expense('e','groceries',81000,'Food','Market'),expense('f','daily',-10000,'Food','Refund'),
+  expense('g','daily',1125,'Others','=Uncategorized purchase')
+ ];
+ const input={period,asOf:'2026-12-16',incomes,pockets,expenses};
+ const report=monthlyReport(input);
+ assert.deepEqual(report.transactions.map(row=>row.category),
+  ['Needs - Transport','Needs - Food','Wants - Others','Wants - Others','Needs - Groceries','Needs - Food','']);
+ assert.equal(report.transactions[0].amount,0);
+ assert.equal(report.transactions[0].note,'Rp200.000 from Car Expense');
+ assert.deepEqual(report.preview,{income:5000000,allocations:800000,savings:1000000,spending:524525,remaining:2992475});
+ const overridden=monthlyReport({...input,overrides:new Map([['d','Needs - Food']])});
+ assert.equal(overridden.transactions[3].category,'Needs - Food');
+ assert.equal(report.transactions[3].category,'Wants - Others');
+ assert.deepEqual(overridden.preview,report.preview);
+ const files=unzipSync(await writeMonthlyWorkbook(overridden));
+ const sheet=strFromU8(files['xl/worksheets/sheet1.xml']);
+ assert.match(sheet,/<f>ROUND\(G8-SUM\(G11:G208\),3\)<\/f><v>2992\.475<\/v>/);
+ assert.match(sheet,/<c r="I40"[^>]+t="inlineStr"><is><t[^>]*>Needs - Food<\/t>/);
+ assert.match(sheet,/<c r="E43"[^>]+t="inlineStr"><is><t[^>]*>=Uncategorized purchase<\/t>/);
+ assert.match(sheet,/sqref="I11:I30 I33:I34 I37:I208"/);
+ assert.match(strFromU8(files['xl/charts/chart1.xml']),/<numCache>/);
+});
+
+test('monthly workbook expands sections without dropping the final transactions',async()=>{
+ const income=Array.from({length:7},()=>({name:'Income',income_type:'Salary',amount:1000}));
+ const pockets=Array.from({length:26},(_,i)=>({id:'p'+i,name:'Pocket '+i,type:i<23?'needs':'savings',allocation:1000}));
+ const expenses=Array.from({length:180},(_,i)=>({id:'e'+i,budget_id:null,category:'Food',amount:1000,day:'2026-12-01',note:'Purchase '+i}));
+ const report=monthlyReport({period:{start:'2026-11-28',end:'2026-12-27'},asOf:'2026-12-27',incomes:income,pockets,expenses});
+ const files=unzipSync(await writeMonthlyWorkbook(report));
+ const sheet=strFromU8(files['xl/worksheets/sheet1.xml']);
+ assert.match(sheet,/<f>ROUND\(SUM\(G3:G9\),3\)<\/f><v>7<\/v>/);
+ assert.match(sheet,/<f>ROUND\(G11-SUM\(G14:G223\),3\)<\/f><v>-199<\/v>/);
+ assert.match(sheet,/<c r="E223"[^>]+t="inlineStr"><is><t[^>]*>Purchase 179<\/t>/);
+ assert.match(sheet,/<mergeCell ref="D13:D223"/);
+});
+
 test('two users, cycle balances, approvals and private assets',async()=>{
  const sql=new DatabaseSync(':memory:');sql.exec(readFileSync('drizzle/0000_household.sql','utf8'));
  sql.exec(readFileSync('drizzle/0001_income.sql','utf8'));

@@ -459,7 +459,8 @@ function client(installNumbers,createComponents,theme){
       card('<dl class="expense-summary"><div><dt>Confirmed spending</dt><dd class="money">'+fmt(sum(rows,x=>x.amount))+
         '</dd></div><div><dt>Transactions</dt><dd class="money">'+rows.length+'</dd></div></dl>','expense-summary-card')+
       '<div class="workspace-split expense-workspace">'+card(top('Spending by category')+breakdown,'category-card')+
-      card(top('Transactions',btn('export-expenses','Export CSV','smallbtn'))+chips+
+      card(top('Transactions','<div class="sectionbuttons transaction-exports">'+btn('export-expenses','Export CSV','smallbtn')+
+        btn('monthly-report','Export Excel','smallbtn')+'</div>')+chips+
         (expenseGroups(filtered)||empty('No transactions in this view.')),'transactions-card')+'</div>';
   }
   const value=x=>Number(x.quantity)*Number(x.price)*Number(x.fx);
@@ -888,7 +889,85 @@ function client(installNumbers,createComponents,theme){
   }
   const scopeList=[['personal','Personal'],['shared','Shared']];
   const classes=assetGroups.flatMap(g=>g[1]);
+  async function openMonthlyReport(){
+    const url='/api/monthly-report?cycle='+data.cycle.end.slice(0,7)+'-01';
+    dialog.innerHTML=Modal('Monthly Excel report','<div class="report-preview"><p class="muted" role="status">Preparing the report…</p></div>');
+    const panel=dialog.querySelector('.report-preview');
+    dialog.showModal();
+    async function request(options){
+      const response=await fetch(url,options);
+      if(response.ok)return response;
+      if(response.status===401)throw Error('Sign in again to export your report.');
+      const failure=await response.json().catch(()=>({}));
+      throw Error(failure.error||'The report could not be generated. Try again.');
+    }
+    try{
+      const {report,categories}=await (await request()).json();
+      if(!dialog.open||!panel.isConnected)return;
+      const summary=[['Income',report.preview.income],['Pocket allocations',report.preview.allocations],
+        ['Savings allocation',report.preview.savings],['Actual spending',report.preview.spending],['Workbook remaining budget',report.preview.remaining]];
+      const rows=[...report.transactions].sort((a,b)=>Number(Boolean(a.category))-Number(Boolean(b.category)));
+      const options=categories.map(category=>[category,category]);
+      const categoryRows=rows.map((row,index)=>{
+        const id='report-category-'+index;
+        return '<div class="report-category"><label for="'+id+'"><strong>'+safe(row.description)+'</strong>'+
+          '<span class="muted">'+safe(pretty(row.day)+' · '+row.pocket)+' · '+fmt(row.actual)+'</span></label>'+
+          '<select id="'+id+'" data-expense="'+safe(row.id)+'" data-category="'+safe(row.category)+'">'+
+          [['','Uncategorized'],...options].map(([value,label])=>'<option value="'+safe(value)+'"'+
+            (value===row.category?' selected':'')+'>'+safe(label)+'</option>').join('')+'</select></div>';
+      }).join('');
+      const needsReview=rows.some(row=>!row.category);
+      panel.innerHTML='<p>'+safe(pretty(report.period.start)+' – '+pretty(report.period.end)+' '+report.period.end.slice(0,4))+
+        '</p><p class="muted">Your income, purchases, and shared-pocket contributions. The workbook uses thousands of rupiah.</p>'+
+        '<dl class="report-totals">'+summary.map(([label,value])=>'<div><dt>'+safe(label)+'</dt><dd>'+fmt(value)+'</dd></div>').join('')+'</dl>'+
+        '<p class="muted" role="status" data-category-review></p>'+
+        (categoryRows?'<details class="assetitem"'+(needsReview?' open':'')+'><summary>Review expense categories</summary>'+
+          '<div class="report-categories">'+categoryRows+'</div></details>':'')+
+        '<div class="msg" role="alert"></div><button class="action" type="button" data-download>Download Excel</button>';
+      const picks=[...panel.querySelectorAll('select')];
+      const allocationWarnings=report.allocations.filter(row=>!row.category).length;
+      function updateReview(){
+        const unresolved=picks.filter(select=>!select.value).length;
+        panel.querySelector('[data-category-review]').textContent=[
+          unresolved?unresolved+' uncategorized '+(unresolved===1?'expense':'expenses')+'.':'',
+          allocationWarnings?allocationWarnings+' uncategorized '+(allocationWarnings===1?'allocation':'allocations')+'.':''
+        ].filter(Boolean).join(' ');
+      }
+      panel.addEventListener('change',updateReview);
+      updateReview();
+      const download=panel.querySelector('[data-download]');
+      const message=panel.querySelector('.msg');
+      download.onclick=async()=>{
+        download.disabled=true;
+        download.textContent='Generating Excel…';
+        message.textContent='';
+        try{
+          const categories=picks.filter(select=>select.value!==select.dataset.category);
+          const response=await request({method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({categories:categories.map(select=>[select.dataset.expense,select.value])})});
+          const blob=await response.blob();
+          if(!dialog.open||!panel.isConnected)return;
+          const link=document.createElement('a');
+          link.href=URL.createObjectURL(blob);
+          link.download='cornucopia-'+report.period.end.slice(0,7)+'.xlsx';
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+          dialog.close();
+        }catch(error){
+          message.textContent=error.message;
+        }finally{
+          download.disabled=false;
+          download.textContent='Download Excel';
+        }
+      };
+    }catch(error){
+      panel.querySelector('[role="status"]').textContent=error.message;
+    }
+  }
   function open(cmd,id){
+    if(cmd==='monthly-report'){openMonthlyReport();return}
     if(cmd==='allocation-types'){
       const unassigned=data.budgets.filter(b=>(b.type||'unassigned')==='unassigned');
       dialog.innerHTML=Modal('Set allocation types',unassigned.map(b=>ListRow(

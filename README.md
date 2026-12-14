@@ -56,6 +56,10 @@ Preview checks the target database and reports new totals without writing. Check
 
 In Assets → Holdings → Import CSV, preview and confirm a file with `date,name,platform,kind,classification,amount_idr`. Use YYYY-MM-DD dates and whole rupiah without grouping separators. For a cash payable, set `classification` to `current` and enter a negative amount such as `-150000`. The payable reduces your current asset total.
 
+## Download the monthly Excel report
+
+Select a budget cycle and open Expenses → Transactions → Export Excel. Review the totals and adjust any export categories before downloading. Category changes in the preview apply to that workbook. The export uses thousands of rupiah and the signed-in user's income, purchases, personal allocations, and contributions to shared pockets. A purchase covered by an allocation in the workbook shows its actual charge in Notes. The report preview also shows actual net spending across all purchases.
+
 ## Forwarded Gmail alerts
 
 Each signed-in account can create and revoke its own relays in **Suggestions → Email relays**. To route alerts to Joshua, create the relay while signed in as Joshua. To route alerts to Marianna, create it while signed in as Marianna. Start a separate Apps Script project for each inbox and label mapping.

@@ -1,1 +1,1 @@
-{"functions":{"index.js":{"includeFiles":"{fonts/**,icons/**,theme.css,tokens.css,drizzle/*.sql}"}}}
+{"functions":{"index.js":{"includeFiles":"{fonts/**,icons/**,reports/*.xlsx,theme.css,tokens.css,drizzle/*.sql}"}}}

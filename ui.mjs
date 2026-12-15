@@ -399,6 +399,126 @@ function client(installNumbers,createComponents,theme){
   root.addEventListener('pointercancel',()=>{dragPocket=null;root.querySelector('.drop-target')?.classList.remove('drop-target')});
   const inExpenseScope=x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase();
   const percent=value=>value.toLocaleString('en-GB',{style:'percent',maximumFractionDigits:1});
+  let reviewOpen=false,reviewMode='ytd',reviewScope='mine',reviewData=null,reviewError='',reviewRequest=0;
+  function reviewUrl(download=false){
+    const params=new URLSearchParams(query());
+    params.set('window',reviewMode);params.set('scope',reviewScope);
+    if(download)params.set('format','xlsx');
+    return '/api/spending-review?'+params;
+  }
+  const fullDate=day=>monthLabel(new Date(day+'T12:00Z'),{day:'numeric',month:'short',year:'numeric'});
+  const changeAmount=amount=>amountsHidden?mask:(amount>0?'+':amount<0?'−':'')+exactMoney(Math.abs(amount));
+  function calculationInfo(id,label,description){
+    return '<button type="button" class="calculation-info" aria-label="'+safe(label)+' calculation" aria-describedby="'+id+
+      '" aria-expanded="false" data-calculation><span aria-hidden="true">i</span></button>'+
+      '<span class="calculation-tip" id="'+id+'" role="tooltip">'+safe(description)+'</span>';
+  }
+  function reviewPlot(review){
+    if(amountsHidden)return '<p class="muted">Amounts are hidden.</p>';
+    const columns=review.current.months;
+    const values=[...columns,...review.prior.months].map(month=>month.amount);
+    const min=Math.min(0,...values),max=Math.max(1,...values),step=480/columns.length;
+    const y=value=>93-81*(value-min)/(max-min);
+    const bars=columns.map((month,i)=>{
+      const prior=review.prior.months[i], x=20+step*i, width=Math.min(15,step*.32), middle=x+step*.5;
+      function bar(item,left,style){
+        if(!item.count)return '';
+        return '<rect class="'+style+'" x="'+left+'" y="'+Math.min(y(0),y(item.amount))+'" width="'+width+
+          '" height="'+Math.max(1,Math.abs(y(item.amount)-y(0)))+'" rx="2"/>';
+      }
+      return bar(prior,middle-width-1,'review-prior')+bar(month,middle+1,'review-current')+
+        '<text x="'+middle+'" y="111" text-anchor="middle">'+safe(monthLabel(new Date(month.end+'T12:00Z'),{month:'short'}))+'</text>';
+    }).join('');
+    return '<div class="review-key"><span><i class="review-current"></i>Selected period</span><span><i class="review-prior"></i>Prior period</span></div>'+
+      '<svg class="review-plot" viewBox="0 0 520 117" aria-hidden="true"><path d="M20 '+y(0)+'H500"/>'+bars+'</svg>';
+  }
+  function spendingReviewPage(){
+    const controls=(cmd,active,choices,label)=>'<div class="sectionbuttons" role="group" aria-label="'+label+'">'+
+      choices.map(([id,name])=>expenseChip(cmd,id,name,active===id)).join('')+'</div>';
+    const filters='<div class="review-toolbar">'+controls('review-window',reviewMode,[['ytd','Year to date'],['ttm','Trailing 12 months']],'Review window')+
+      controls('review-scope',reviewScope,[['mine','My spending'],['shared','Shared spending']],'Review scope')+'</div>';
+    const header='<div class="topline"><h2>Spending review</h2>'+btn('spending-review','Back to transactions','smallbtn')+'</div>'+filters;
+    if(reviewError)return card(header+'<p class="msg" role="alert">'+safe(reviewError)+' '+btn('review-retry','Retry','smallbtn')+'</p>');
+    if(!reviewData)return card(header+'<p class="muted" role="status">Loading spending review…</p>');
+    const {current,prior,comparable,classified,categories,oneOffs,toReview}=reviewData;
+    const range=side=>fullDate(side.months[0].start)+' – '+fullDate(side.months.at(-1).end);
+    const currentMoney=current.recorded?compactMoney(current.amount):'—', priorMoney=prior.recorded?compactMoney(prior.amount):'—';
+    const difference=current.amount-prior.amount, percentage=comparable&&prior.amount>0?difference/prior.amount:null;
+    const delta=comparable?compactMoney(difference,true)+(percentage===null||amountsHidden?'':' <small>('+safe((percentage>0?'+':'')+percent(percentage))+')</small>'):'—';
+    const coverage=(record,label)=>label+' '+record.recorded+' of '+record.months.length+' months with records'+
+      (record.imported?' · '+record.imported+' with imports':'');
+    const coverageNote='<p class="bartext">'+safe(coverage(current,'Selected:')+' · '+coverage(prior,'Prior:'))+
+      '. Months without records and historical imports may be incomplete.</p>';
+    const rows=current.months.map((month,index)=>{
+      const other=prior.months[index];
+      const metric=point=>point.count?fmt(point.amount)+(point.imported?' <small>Imported</small>':''):'<small>No records</small>';
+      return '<tr><th scope="row">'+safe(fullDate(month.end))+'</th><td>'+metric(month)+'</td><td>'+metric(other)+'</td></tr>';
+    }).join('');
+    const segments=[['regular','Regular'],['one-off','One-off'],['unclassified','Unclassified']];
+    const dataCells=(now,before)=>'<td>'+(current.recorded?fmt(now):'—')+'</td><td>'+(prior.recorded?fmt(before):'—')+
+      '</td><td>'+(comparable?changeAmount(now-before):'—')+'</td>';
+    const breakdownRows=segments.map(([id,label])=>'<tr><th scope="row">'+label+'</th>'+
+      dataCells(classified[id].current,classified[id].prior)+'</tr>').join('');
+    const drivers=categories.map(item=>'<tr><th scope="row">'+safe(item.name)+'</th>'+dataCells(item.current,item.prior)+'</tr>').join('');
+    const dataTable=(label,body)=>'<table class="review-table" aria-label="'+label+'"><thead><tr><th scope="col">Group</th><th scope="col">Selected</th>'+
+      '<th scope="col">Prior</th><th scope="col">Change</th></tr></thead><tbody>'+body+'</tbody></table>';
+    const items=(entries,editable)=>entries.map(row=>'<div class="review-driver"><span><strong>'+safe(row.description)+'</strong>'+
+      '<small>'+safe(fullDate(row.day))+'</small></span><b>'+fmt(row.amount)+'</b>'+
+      (editable?'<div class="sectionbuttons">'+btn('review-regular','Regular','smallbtn',row.id)+
+        btn('review-one-off','One-off','smallbtn',row.id)+'</div>':'')+'</div>').join('');
+    const excludedNow=current.amount-classified['one-off'].current,excludedPrior=prior.amount-classified['one-off'].prior;
+    return '<div class="stack">'+card(header+
+      '<div class="review-metrics"><dl><dt>Selected period</dt><dd>'+currentMoney+'</dd><dd class="muted">'+safe(range(current))+'</dd></dl>'+
+      '<dl><dt>Prior period</dt><dd>'+priorMoney+'</dd><dd class="muted">'+safe(range(prior))+'</dd></dl>'+
+      '<dl class="calculation-row"><dt>Recorded change '+calculationInfo('review-calculation','Recorded change',
+        'Selected spending minus prior spending. Refunds reduce spending. Percent change uses prior spending when it is positive.')+
+      '</dt><dd>'+delta+'</dd></dl></div>'+coverageNote+
+      (current.recorded||prior.recorded?reviewPlot(reviewData):'<p class="muted">Add expenses to see the monthly trend.</p>')+
+      '<details class="assetitem"><summary>Monthly values</summary><table class="review-table" aria-label="Monthly spending">'+
+      '<thead><tr><th scope="col">Period ending</th><th scope="col">Selected</th><th scope="col">Prior</th></tr></thead><tbody>'+
+      rows+'</tbody></table></details><a class="smallbtn" href="'+safe(reviewUrl(true))+'">Download Excel review</a>')+
+      card(top('Regular and one-off spending')+
+      '<p class="bartext">Excluding confirmed one-offs: '+(current.recorded?compactMoney(excludedNow):'—')+
+      (comparable?' · '+compactMoney(excludedNow-excludedPrior,true)+' vs prior':'')+'</p>'+dataTable('Spending patterns',breakdownRows)+
+      (oneOffs.length?'<details class="assetitem"><summary>Largest one-offs</summary>'+items(oneOffs,false)+'</details>':'')+
+      (toReview.length?'<details class="assetitem review-unclassified"><summary>Review largest unclassified expenses</summary>'+
+        items(toReview,true)+'<p class="msg" role="alert" data-review-save-error></p></details>':'')+
+      (drivers?'<details class="assetitem"><summary>Category drivers</summary>'+dataTable('Category drivers',drivers)+'</details>':''))+'</div>';
+  }
+  async function loadSpendingReview(){
+    const seq=++reviewRequest;
+    reviewData=null;reviewError='';draw();
+    try{
+      const response=await fetch(reviewUrl(),{cache:'no-store'});
+      if(!response.ok)throw Error('Could not load spending review. Try again.');
+      const result=await response.json();
+      if(seq===reviewRequest)reviewData=result;
+    }catch(error){
+      if(seq===reviewRequest)reviewError=error.message;
+    }
+    if(seq===reviewRequest&&tab==='expenses'&&reviewOpen)draw();
+  }
+  async function classifyReview(button){
+    const details=button.closest('details');
+    const message=details.querySelector('[data-review-save-error]');
+    const buttons=[...details.querySelectorAll('button')];
+    buttons.forEach(button=>{button.disabled=true});
+    message.textContent='';
+    try{
+      const result=await fetch('/api/spending-type',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id:button.dataset.id,spending_type:button.dataset.cmd.slice(7)})});
+      if(!result.ok)throw Error('Could not update this expense. Try again.');
+      const expense=data?.expenses.find(row=>row.id===button.dataset.id);
+      if(expense)expense.spending_type=button.dataset.cmd.slice(7);
+      if(tab==='expenses'&&reviewOpen){
+        await loadSpendingReview();
+        const panel=root.querySelector('.review-unclassified');
+        if(panel){panel.open=true;panel.querySelector('summary').focus({preventScroll:true});}
+      }
+    }catch(error){
+      message.textContent=error.message;
+    }finally{buttons.forEach(button=>{button.disabled=false})}
+  }
   function expenseBreakdown(current,prior,compareThrough){
     const categories=new Map();
     for(const x of [...current,...prior]){
@@ -442,6 +562,7 @@ function client(installNumbers,createComponents,theme){
       (excluded?'<p class="bartext">Shares are based on categories with positive net spend. Categories with a net refund appear in the list.</p>':'');
   }
   function expenses(){
+    if(reviewOpen)return spendingReviewPage();
     const {start,end,asOf,previous}=data.cycle;
     const rows=data.expenses.filter(inExpenseScope);
     const previousEnd=addDays(start,-1);
@@ -454,8 +575,9 @@ function client(installNumbers,createComponents,theme){
     const chips=categories.length?'<div class="chip-strip transaction-filters" role="group" aria-label="Transaction category">'+
       expenseChip('category','','All categories',!category)+categories.map(name=>expenseChip('category',name,name,category===name)).join('')+'</div>':'';
     const breakdown=elapsed?expenseBreakdown(current,prior,compareThrough):empty('This cycle hasn’t started.');
-    return '<div class="chip-strip filters" role="group" aria-label="Expense scope">'+
+    return '<div class="expense-toolbar"><div class="chip-strip filters" role="group" aria-label="Expense scope">'+
       ['All','Personal','Shared'].map(s=>expenseChip('scope',s,s,scope===s)).join('')+'</div>'+
+      btn('spending-review','Spending review','smallbtn')+'</div>'+
       card('<dl class="expense-summary"><div><dt>Confirmed spending</dt><dd class="money">'+fmt(sum(rows,x=>x.amount))+
         '</dd></div><div><dt>Transactions</dt><dd class="money">'+rows.length+'</dd></div></dl>','expense-summary-card')+
       '<div class="workspace-split expense-workspace">'+card(top('Spending by category')+breakdown,'category-card')+
@@ -473,25 +595,23 @@ function client(installNumbers,createComponents,theme){
     return initial+(x.residual-initial)*Math.min(1,elapsed);
   }
   let selectedAssetMonth='';
-  function assetChart(rows,asOf){
+  function assetChart(rows,close){
     if(!rows.length)return empty('Add your first holding to start the trend.');
-    const end=new Date(asOf);
+    const end=new Date(close);
     function monthValue(day){
       const holdings=[...snapshots(rows,day).values()];
       const current=sum(holdings.filter(x=>x.classification==='current'),x=>valueOn(x,day));
       const nonCurrent=sum(holdings.filter(x=>x.classification==='non-current'),x=>valueOn(x,day));
-      return {day,current,nonCurrent,total:current+nonCurrent,known:holdings.length>0};
+      return {day,current,nonCurrent,total:current+nonCurrent,known:holdings.length>0,
+        carried:holdings.filter(x=>x.day<day).length};
     }
     const months=Array.from({length:12},(_,index)=>{
-      const day=index===11?asOf:monthKey(new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()-10+index,0)));
+      const day=monthKey(new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()-11+index,27)));
       return {...monthValue(day),index};
     });
     const latest=months.at(-1);
-    const pastYear=end.getUTCFullYear()-1, month=end.getUTCMonth();
-    const yearAgo=monthValue(monthKey(new Date(Date.UTC(pastYear,month,
-      Math.min(end.getUTCDate(),new Date(Date.UTC(pastYear,month+1,0)).getUTCDate())))));
-    const firstSnapshot=rows.reduce((earliest,row)=>row.day<earliest?row.day:earliest,asOf);
-    const baseline=yearAgo.known?yearAgo:firstSnapshot<asOf?monthValue(firstSnapshot):null;
+    if(!latest.known)return empty('The first valuation will appear after its budget cycle closes.');
+    const annual=data.assetTrendChange;
     const active=months.find(m=>m.day===selectedAssetMonth)||latest;
     const values=months.filter(m=>m.known);
     const scale=trendScale(values.flatMap(m=>[m.current,m.total]));
@@ -514,19 +634,23 @@ function client(installNumbers,createComponents,theme){
     const table=months.map(m=>'<tr><th scope="row">'+dateLabel(m.day)+'</th>'+
       fields.map(([,key])=>'<td>'+(m.known?compactMoney(m[key]):'—')+'</td>').join('')+'</tr>').join('');
     function change(label,key){
-      const delta=latest[key]-baseline[key];
-      const percent=baseline[key]>0?delta/baseline[key]*100:null;
+      const type=key==='current'?'current':'non-current';
+      const delta=annual.byClass[type], opening=annual.openingByClass[type];
+      const percent=opening>0?delta/opening*100:null;
       const pct=percent==null?'% unavailable':(percent>0?'+':'')+percent.toLocaleString('id-ID',{maximumFractionDigits:1})+'%';
       return '<div><dt>'+label+'</dt><dd>'+compactMoney(delta,true)+
         (amountsHidden?'':' <small>('+pct+')</small>')+'</dd></div>';
     }
-    const changes=baseline?'<p class="muted">Since '+dateLabel(baseline.day)+'</p><dl class="trend-values asset-change-values">'+fields.slice(0,2).map(([label,key])=>change(label,key)).join('')+'</dl>':
-      '<p class="muted">Add another dated snapshot to see your change.</p>';
-    return '<h3>'+(yearAgo.known?'12-month change':'Change since first snapshot')+'</h3>'+changes+
+    const changes=annual?.comparable?'<p class="muted">Since '+dateLabel(annual.opening)+
+      (annual.missing?' · Partial comparison':'')+'</p><dl class="trend-values asset-change-values">'+fields.slice(0,2).map(([label,key])=>change(label,key)).join('')+'</dl>':
+      '<p class="muted">Add an earlier valuation to compare completed cycles.</p>';
+    return '<p class="bartext">Completed cycles use the latest valuation on or before the 27th.</p>'+
+      '<h3>'+(annual?.fullYear?'12-month change':'Change since first snapshot')+'</h3>'+changes+
       trendFrame('Stacked current and non-current assets in IDR. The top line shows the combined total.',scale,ticks,marks)+
       '<div class="trend-month"><label>Values for <select data-asset-month>'+
       months.map(m=>'<option value="'+m.day+'"'+(m.day===active.day?' selected':'')+'>'+dateLabel(m.day)+'</option>').join('')+'</select></label></div>'+
       '<dl class="trend-values">'+fields.map(([label,key,style])=>trendValue(label,measure(active,key),style)).join('')+'</dl>'+
+      (active.carried?'<p class="bartext">'+active.carried+' '+(active.carried===1?'valuation carried':'valuations carried')+' forward.</p>':'')+
       '<details class="assetitem"><summary>All monthly values</summary><table class="month-values trend-table"><thead><tr><th scope="col">Date</th>'+
       fields.map(([label])=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+table+'</tbody></table></details>';
   }
@@ -536,29 +660,39 @@ function client(installNumbers,createComponents,theme){
     ['Investments',['Investment account','Crypto','Bonds','Indonesian stocks','US stocks','P2P lending','Crowdfunding']],
     ['Precious metals',['Gold']],['Property & equipment',['Property','Vehicle','Electronics']],['Other balances',['Other']]
   ];
-  function monthlyAssetSummary(rows,latest){
+  function monthlyAssetSummary(){
     const {start,end,asOf}=data.cycle;
-    const upcoming=asOf<start;
-    const openingDay=new Date(Date.parse(start)-86400000).toISOString().slice(0,10);
-    const opening=[...snapshots(rows,openingDay).values()];
-    const cashRows=['personal','shared'].map(scope=>{
-      const income=sum(data.incomes.filter(x=>x.scope===scope),x=>x.amount);
-      const expenses=sum(data.expenses.filter(x=>getBudget(x.budget_id)?.scope===scope),x=>x.amount);
-      return '<tr><th scope="row">'+(scope==='personal'?'Personal':'Shared')+'</th><td>'+compactMoney(income)+'</td><td>'+compactMoney(expenses)+'</td></tr>';
+    const heading=top('Monthly summary')+'<p class="muted">'+safe(fullDate(start)+' – '+fullDate(asOf<start?end:asOf))+'</p>';
+    const summary=data.monthlyAssets;
+    if(!summary)return card(heading+empty('The summary appears once this budget cycle begins.'));
+    const {income,spending,surplus,assets:movement}=summary;
+    const movementLabel=movement.missing?'Partial · '+movement.missing+' '+(movement.missing===1?'holding lacks':'holdings lack')+' an opening value.':'';
+    const carryLabel=movement.carried?movement.carried+' '+(movement.carried===1?'holding has':'holdings have')+' no new valuation.':'';
+    const valuationRows=movement.holdings.map(holding=>{
+      const opening=holding.openingDay?fullDate(holding.openingDay):holding.acquired?'Acquired '+fullDate(holding.acquired):'Opening unavailable';
+      const closing=fullDate(holding.closingDay)+(holding.unchanged?' · No new valuation':'')+(holding.modelled?' · Includes depreciation':'');
+      return '<div class="valuation-comparison"><h3>'+safe(holding.name)+'</h3><p class="muted">'+safe(holding.platform)+'</p>'+
+        '<dl class="summary-lines"><div><dt>Opening <small>'+safe(opening)+'</small></dt><dd>'+
+        (holding.before===null?'—':fmt(holding.before))+'</dd></div><div><dt>Closing <small>'+safe(closing)+
+        '</small></dt><dd>'+fmt(holding.after)+'</dd></div></dl></div>';
     }).join('');
-    let change='—';
-    let detail='Add a snapshot on or before '+pretty(openingDay)+' to see the change.';
-    if(upcoming){
-      detail='Asset change appears once this budget month begins.';
-    }else if(opening.length){
-      const delta=Math.round(sum(latest,x=>valueOn(x,asOf))-sum(opening,x=>valueOn(x,openingDay)));
-      change=compactMoney(delta,true);
-      detail='Personal holdings since '+pretty(openingDay)+', including depreciation.';
-    }
-    return card(top('Monthly summary')+'<p class="muted">'+pretty(start)+' – '+pretty(upcoming?end:asOf)+'</p>'+
-      '<dl class="asset-change"><dt>Net asset change</dt><dd>'+change+'</dd></dl><p class="bartext">'+detail+'</p>'+
-      '<table class="month-values cash-summary" aria-label="Monthly income and expenses"><thead><tr><th scope="col">Budget</th>'+
-      '<th scope="col">Income</th><th scope="col">Expenses</th></tr></thead><tbody>'+cashRows+'</tbody></table>');
+    return card(heading+
+      '<dl class="asset-change calculation-row"><dt>Cash surplus '+calculationInfo('cash-calculation','Cash surplus',
+        'My recorded cycle income minus my recorded expenses through the closing date. Refunds reduce expenses. Pocket allocations are outside this calculation.')+
+      '</dt><dd>'+compactMoney(surplus,true)+'</dd></dl>'+
+      '<dl class="summary-lines"><div><dt>Income recorded for this cycle</dt><dd>'+compactMoney(income)+'</dd></div>'+
+      '<div><dt>My expenses through '+safe(pretty(asOf))+'</dt><dd>'+compactMoney(spending)+'</dd></div></dl>'+
+      '<dl class="asset-change calculation-row"><dt>Change in tracked assets '+calculationInfo('assets-calculation','Change in tracked assets',
+        'Closing value minus opening value, using each holding’s latest valuation on or before each cutoff. Includes recorded currency conversions and scheduled depreciation.')+
+      '</dt><dd>'+(movement.delta===null?'—':compactMoney(movement.delta,true))+'</dd></dl>'+
+      '<p class="bartext">'+safe([movementLabel,carryLabel].filter(Boolean).join(' ')||(!movement.holdings.length?'Record valuations to see asset change.':''))+'</p>'+
+      (movement.delta===null?'':'<dl class="summary-lines"><div><dt>Opening · '+safe(pretty(movement.openingDate))+'</dt><dd>'+
+        compactMoney(movement.opening)+'</dd></div><div><dt>Closing · '+safe(pretty(movement.closingDate))+'</dt><dd>'+
+        compactMoney(movement.closing)+'</dd></div>'+
+        (movement.missing?'':'<div><dt>Difference from cash surplus</dt><dd>'+compactMoney(movement.delta-surplus,true)+'</dd></div>')+'</dl>')+
+      (valuationRows?'<details class="assetitem" data-valuation-dates><summary>View valuation dates</summary>'+
+        '<p class="muted">Cutoffs '+safe(fullDate(movement.openingDate)+' and '+fullDate(movement.closingDate))+
+        '. Partial totals use holdings with a comparable opening value.</p>'+valuationRows+'</details>':''));
   }
   function assets(){
     const rows=data.assets,day=data.cycle.asOf,latest=[...snapshots(rows,day).values()];
@@ -585,7 +719,7 @@ function client(installNumbers,createComponents,theme){
       btn('export-assets','Export CSV','smallbtn')+btn('asset','Add holding','smallbtn')+'</div>')+
       (grouped||empty('Add a holding and platform to start your snapshots.')));
     return snapshot+'<div class="stats asset-totals">'+summary+'</div><div class="workspace-split">'+holdings+
-      '<aside class="stack">'+monthlyAssetSummary(rows,latest)+card(top('Trailing 12 months')+assetChart(rows,day))+'</aside></div>';
+      '<aside class="stack">'+monthlyAssetSummary()+card(top('Trailing 12 months')+assetChart(rows,data.assetTrendEnd||day))+'</aside></div>';
   }
   function inbox(){
     const toolbar='<div class="suggestion-tools" role="group" aria-label="Alert tools"><a class="btn" href="/imports">Import alert</a>'+
@@ -658,6 +792,7 @@ function client(installNumbers,createComponents,theme){
   function switchMonth(next){
    selected=next;category='';selectedAssetMonth='';activeScrub=null;data=null;loadError='';signInRequired=false;
    history.replaceState(null,'',location.pathname+query()+location.hash);draw();refresh();
+   if(tab==='expenses'&&reviewOpen)loadSpendingReview();
   }
   function accountMenu(mobile=false){
     const label=mobile?icon('user'):icon('user')+'<span>Account</span>'+icon('up');
@@ -670,6 +805,9 @@ function client(installNumbers,createComponents,theme){
     const categoryScroll=root.querySelector('.transaction-filters')?.scrollLeft;
     const focusedScrub=document.activeElement?.dataset.scrub;
     const scrub=activeScrub;
+    const reviewFocus=document.activeElement?.matches('[data-cmd="review-window"],[data-cmd="review-scope"]')?document.activeElement.dataset:null;
+    const valuationDatesOpen=root.querySelector('[data-valuation-dates]')?.open;
+    const unclassifiedOpen=root.querySelector('.review-unclassified')?.open;
     const openAccount=root.querySelector('.account-menu[open]')?.classList.contains('profile-mobile')?'profile-mobile':
       root.querySelector('.account-menu[open]')?'profile-desktop':'';
     chartDays={};
@@ -692,6 +830,9 @@ function client(installNumbers,createComponents,theme){
       body:warning+(data?({home,budgets,expenses,assets,inbox})[tab]():(loadError?'':tab==='budgets'?budgets():Skeleton()))
     });
     if(openAccount)root.querySelector('.'+openAccount).open=true;
+    if(valuationDatesOpen&&root.querySelector('[data-valuation-dates]'))root.querySelector('[data-valuation-dates]').open=true;
+    if(unclassifiedOpen&&root.querySelector('.review-unclassified'))root.querySelector('.review-unclassified').open=true;
+    if(reviewFocus)root.querySelector('[data-cmd="'+reviewFocus.cmd+'"][data-id="'+reviewFocus.id+'"]')?.focus({preventScroll:true});
     const categoryStrip=root.querySelector('.transaction-filters');
     if(categoryStrip&&categoryScroll)categoryStrip.scrollLeft=categoryScroll;
     const focusedControl=focusedScrub&&root.querySelector('[data-scrub="'+focusedScrub+'"]');
@@ -755,7 +896,7 @@ function client(installNumbers,createComponents,theme){
     installNumbers(dialog);dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();const form=e.target,button=form.querySelector('[type=submit]');button.disabled=true;let body=Object.fromEntries(new FormData(form));for(const k of ['limit_idr','amount','total_value','fx','residual'])if(k in body)body[k]=numeric(body[k]);if(action==='allocate'){
      body.allocations=[...form.querySelectorAll('[data-budget]')].map(input=>({id:input.dataset.budget,amount:numeric(input.value),note:input.closest('.allocation-entry').querySelector('[name=allocation_note]').value}));
     }
-    Object.assign(body,typeof extra==='function'?extra(form):extra);form.dataset.requestId||=crypto.randomUUID();body.request_id=form.dataset.requestId;try{const r=await fetch('/api/'+action+query(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok){let msg='Save failed ('+r.status+').';try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}dialog.close();await refresh()}catch(err){form.querySelector('.msg').textContent=err.message;button.disabled=false}};if(!dialog.open)dialog.showModal()}
+    Object.assign(body,typeof extra==='function'?extra(form):extra);form.dataset.requestId||=crypto.randomUUID();body.request_id=form.dataset.requestId;try{const r=await fetch('/api/'+action+query(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok){let msg='Save failed ('+r.status+').';try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}dialog.close();await refresh();if(tab==='expenses'&&reviewOpen&&action==='expense')loadSpendingReview()}catch(err){form.querySelector('.msg').textContent=err.message;button.disabled=false}};if(!dialog.open)dialog.showModal()}
   function openMailRelays(){
     dialog.innerHTML=Modal('Email relays',
       '<p class="muted">Each relay sends labeled Gmail alerts to your Suggestions.</p>'+
@@ -1088,7 +1229,8 @@ function client(installNumbers,createComponents,theme){
         field('currency','Currency','text',x?.currency||'IDR','pattern="[A-Za-z]{3}" maxlength="3"')+
         field('fx','IDR per unit of currency','number',x&&x.currency!=='IDR'?x.fx:'','min="0.00000001" step="any"')+
         dateField('day','Valuation date',today,{max:today})+
-        '<details class="assetitem" '+(x?.dep_end?'open':'')+'><summary>Depreciation (optional)</summary><div class="fields">'+
+        '<details class="assetitem" '+(x?.dep_end?'open':'')+'><summary>Acquisition date and depreciation (optional)</summary><div class="fields">'+
+        dateField('acquired_day','Acquisition date',x?.acquired_day||'',{optional:true,max:today})+
         '<p class="muted">Reduce this snapshot’s IDR value evenly to a residual value by the end date. Leave the end date blank to turn it off.</p>'+
         dateField('dep_end','Depreciation end date',x?.dep_end>today?x.dep_end:'',{optional:true})+
         field('residual','Residual value (IDR)','number',x?.residual||0,'min="0" step="1"')+'</div></details>',
@@ -1121,7 +1263,9 @@ function client(installNumbers,createComponents,theme){
       '<label>Category (optional)<select name="category"><option value="">Uncategorized</option>'+
       choices.map(c=>'<option value="'+safe(c)+'" '+(c===entry?.category?'selected':'')+'>'+safe(c)+'</option>').join('')+
       '<option value="">Add a custom category…</option></select></label>'+
-      '<label hidden>Custom category<input name="custom_category" maxlength="80" disabled></label></div></details>';
+      '<label hidden>Custom category<input name="custom_category" maxlength="80" disabled></label>'+
+      select('spending_type','Spending pattern',[['unclassified','Unclassified'],['regular','Regular'],['one-off','One-off']],
+        entry?.spending_type||'unclassified')+'</div></details>';
     modal(editing?'Edit expense':reviewing?'Review expense':quickLog?'What did you spend?':'Add expense',
       field('note','Expense name','text',entry?.note,'maxlength="500"'+(quickLog?' placeholder="Where at?"':''))+
       field('amount','Amount (IDR)','number',entry?.amount,'step="1"'+(quickLog?' placeholder="How much?"':''))+
@@ -1234,15 +1378,51 @@ function client(installNumbers,createComponents,theme){
   document.addEventListener('click',event=>{
     const profile=root.querySelector('.account-menu[open]');
     if(profile&&!profile.contains(event.target))profile.open=false;
+    const selected=event.target.closest('[data-calculation]');
+    for(const button of root.querySelectorAll('[data-calculation][aria-expanded="true"]')){
+      if(button!==selected){
+        button.setAttribute('aria-expanded','false');
+        button.setAttribute('data-dismissed','');
+      }
+    }
+    if(selected){
+      const open=selected.getAttribute('aria-expanded')!=='true';
+      selected.setAttribute('aria-expanded',String(open));
+      selected.toggleAttribute('data-dismissed',!open);
+    }
+  });
+  root.addEventListener('pointerout',event=>{
+    const info=event.target.closest('[data-calculation]');
+    if(info&&!info.contains(event.relatedTarget)&&!info.matches(':focus'))info.removeAttribute('data-dismissed');
+  });
+  root.addEventListener('focusout',event=>{
+    const info=event.target.closest('[data-calculation]');
+    if(info&&!info.matches(':hover'))info.removeAttribute('data-dismissed');
   });
   root.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){
+      for(const button of root.querySelectorAll('[data-calculation]:is([aria-expanded="true"],:hover,:focus-visible)')){
+        button.setAttribute('aria-expanded','false');
+        button.setAttribute('data-dismissed','');
+      }
+    }
     const profile=event.target.closest('.account-menu[open]');
     if(profile&&event.key==='Escape'){
       profile.open=false;
       profile.querySelector('summary').focus();
     }
   });
-  document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(!el)return;const cmd=el.dataset.cmd,id=el.dataset.id;if(cmd==='current-inbox'){switchMonth('');return}if(cmd==='month'){chooseMonth();return}if(cmd==='previous'||cmd==='next'){stepMonth(cmd==='previous'?-1:1);return}if(cmd in tabs){tab=cmd;location.hash=cmd;category='';draw();return}if(cmd==='toggle-amounts'){
+  document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(!el)return;const cmd=el.dataset.cmd,id=el.dataset.id;if(cmd==='current-inbox'){switchMonth('');return}if(cmd==='month'){chooseMonth();return}if(cmd==='previous'||cmd==='next'){stepMonth(cmd==='previous'?-1:1);return}if(cmd in tabs){tab=cmd;location.hash=cmd;category='';reviewOpen=false;draw();return}if(cmd==='spending-review'){
+    reviewOpen=!reviewOpen;
+    if(reviewOpen)loadSpendingReview();
+    else draw();
+    root.querySelector('[data-cmd="spending-review"]')?.focus({preventScroll:true});
+    return;
+  }if(cmd==='review-window'||cmd==='review-scope'||cmd==='review-retry'){
+    if(cmd==='review-window')reviewMode=id;
+    if(cmd==='review-scope')reviewScope=id;
+    loadSpendingReview();return;
+  }if(cmd==='review-regular'||cmd==='review-one-off'){classifyReview(el);return}if(cmd==='toggle-amounts'){
     const preserved='details:not(.allocation-entry-row details)';
     const expanded=[...root.querySelectorAll(preserved)].map(el=>el.open);
     amountsHidden=!amountsHidden;
@@ -1297,7 +1477,7 @@ function client(installNumbers,createComponents,theme){
     if(!triggered)return;
     pullRefreshing=true;
     pullStatus.textContent='Refreshing…';
-    try{await refresh()}finally{pullRefreshing=false;resetPull()}
+    try{await refresh();if(tab==='expenses'&&reviewOpen)await loadSpendingReview()}finally{pullRefreshing=false;resetPull()}
   },{passive:true});
   window.addEventListener('hashchange',()=>{tab=location.hash.slice(1) in tabs?location.hash.slice(1):'home';draw()});window.addEventListener('focus',()=>{if(!dialog.open)refresh()});setInterval(()=>{if(!document.hidden&&!dialog.open&&!dragPocket&&!savingOrder)refresh()},20000);draw();refresh();
 }

@@ -60,6 +60,12 @@ In Assets → Holdings → Import CSV, preview and confirm a file with `date,nam
 
 Select a budget cycle and open Expenses → Transactions → Export Excel. Review the totals and adjust any export categories before downloading. Category changes in the preview apply to that workbook. The export uses thousands of rupiah and the signed-in user's income, purchases, personal allocations, and contributions to shared pockets. A purchase covered by an allocation in the workbook shows its actual charge in Notes. The report preview also shows actual net spending across all purchases.
 
+## Spending review and monthly assets
+
+In Expenses → Spending review, YTD compares matching calendar dates and TTM compares consecutive sets of 12 completed budget cycles. Mark expenses Regular or One-off when editing or in the review. Historical and imported expenses begin Unclassified. Download Excel review exports the selected comparison window and scope.
+
+Assets → Monthly summary compares your recorded income and net spending with the change in personal holdings. Each valuation uses the most recent record on or before its cutoff. Review the valuation dates when a balance was carried forward or a comparison is partial. Enter the acquisition date for a genuinely new holding to confirm a zero opening value.
+
 ## Forwarded Gmail alerts
 
 Each signed-in account can create and revoke its own relays in **Suggestions → Email relays**. To route alerts to Joshua, create the relay while signed in as Joshua. To route alerts to Marianna, create it while signed in as Marianna. Start a separate Apps Script project for each inbox and label mapping.

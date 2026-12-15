@@ -5,6 +5,7 @@ import {incomeCategories, spendingCategories, savingsCategory} from './monthly-r
 
 export const spreadsheetMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const template = new URL('./reports/expense-template.xlsx', import.meta.url);
+const reviewTemplate = new URL('./reports/spending-review-template.xlsx', import.meta.url);
 const sheetPath = 'xl/worksheets/sheet1.xml';
 const chartPath = 'xl/charts/chart1.xml';
 const parser = new DOMParser();
@@ -27,6 +28,20 @@ function append(parent, name, attributes = {}, value){
   if(value !== undefined) element.appendChild(doc.createTextNode(String(value)));
   parent.appendChild(element);
   return element;
+}
+
+function writeCell(row, address, styleId, input){
+  const cell = append(row, 'c', {r:address, ...(styleId ? {s:styleId} : {})});
+  if(!input || input.value == null) return;
+  if(input.formula){
+    if(typeof input.value === 'string') cell.setAttribute('t', 'str');
+    append(cell, 'f', {}, input.formula);
+    append(cell, 'v', {}, input.value);
+  }else if(typeof input.value === 'string'){
+    cell.setAttribute('t', 'inlineStr');
+    const text = input.value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, ' ');
+    append(append(cell, 'is'), 't', {}, text).setAttributeNS(xmlNs, 'xml:space', 'preserve');
+  }else append(cell, 'v', {}, input.value);
 }
 
 function layout(report){
@@ -147,18 +162,7 @@ function createSheet(doc, report, positions){
     const columns = [...new Set([...(style?.cells.keys() ?? []), ...values.keys()])].sort();
     for(const col of columns){
       const styleId = ('KLMN'.includes(col) && index <= summaryTotal ? styles.get(index) : style)?.cells.get(col);
-      const cell = append(row, 'c', {r: col + index, ...(styleId ? {s:styleId} : {})});
-      const input = values.get(col);
-      if(!input) continue;
-      if(input.formula){
-        if(typeof input.value === 'string') cell.setAttribute('t', 'str');
-        append(cell, 'f', {}, input.formula);
-        append(cell, 'v', {}, input.value);
-      }else if(typeof input.value === 'string'){
-        cell.setAttribute('t', 'inlineStr');
-        const text = input.value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, ' ');
-        append(append(cell, 'is'), 't', {}, text).setAttributeNS(xmlNs, 'xml:space', 'preserve');
-      }else append(cell, 'v', {}, input.value);
+      writeCell(row, col+index, styleId, values.get(col));
     }
   }
   root.getElementsByTagNameNS(sheetNs, 'dimension')[0].setAttribute('ref', 'A1:S'+last);
@@ -194,5 +198,62 @@ export async function writeMonthlyWorkbook(report){
   addChartCache(chart, 'numRef', 'numCache', amounts);
   files[sheetPath] = strToU8(serializer.serializeToString(sheet));
   files[chartPath] = strToU8(serializer.serializeToString(chart));
+  return zipSync(files);
+}
+
+export async function writeSpendingReviewWorkbook(report, mode, scope){
+  const files = unzipSync(await readFile(reviewTemplate));
+  const sheet = parser.parseFromString(strFromU8(files[sheetPath]), 'application/xml');
+  const sheetData = sheet.getElementsByTagNameNS(sheetNs, 'sheetData')[0];
+  const styles = Object.fromEntries(Array.from(sheetData.getElementsByTagNameNS(sheetNs, 'c'))
+    .map(cell=>[cell.getAttribute('r'),cell.getAttribute('s')]));
+  while(sheetData.firstChild) sheetData.removeChild(sheetData.firstChild);
+  let index = 0;
+  function write(values, role=''){
+    const row = append(sheetData, 'row', {r:++index});
+    values.forEach((value, i)=>{
+      const col = String.fromCharCode(65+i);
+      const style = role==='title'?styles.A1:role==='header'?styles[col+'2']:
+        typeof value==='number'?(role==='comparison'&&i===4?styles.E4:styles.B3):null;
+      writeCell(row, col+index, style, {value});
+    });
+  }
+  const {current,prior,comparable,classified,categories,oneOffs}=report;
+  function comparison(label, selected, previous){
+    const change=comparable?selected-previous:null;
+    write([label,current.recorded?selected:null,prior.recorded?previous:null,change,
+      comparable&&previous>0?change/previous:null],'comparison');
+  }
+  const range = value => value.months[0].start+' – '+value.months.at(-1).end;
+  const coverage = value => value.recorded+' of '+value.months.length+' months with records; '+value.imported+' with imported entries';
+  const note = month => !month.count?'No records':month.imported?'Includes imports':'Recorded';
+  const comparisonHeader = ['Spending group','Selected (IDR)','Prior (IDR)','Change (IDR)','Change (%)'];
+  write([mode==='ytd'?'Year-to-date spending review':'Trailing 12 months spending review'],'title');
+  write(['Scope',scope==='shared'?'Shared spending':'My spending']);
+  write(['Selected period',range(current),coverage(current)]);
+  write(['Prior period',range(prior),coverage(prior)]);
+  write(comparisonHeader,'header');
+  comparison('Total spending',current.amount,prior.amount);
+  comparison('Excluding confirmed one-offs',current.amount-classified['one-off'].current,prior.amount-classified['one-off'].prior);
+  for(const [id,label] of [['regular','Regular'],['one-off','One-off'],['unclassified','Unclassified']]){
+    comparison(label,classified[id].current,classified[id].prior);
+  }
+  write([]);
+  write(['Selected month','Selected (IDR)','Selected coverage','Prior month','Prior (IDR)','Prior coverage'],'header');
+  current.months.forEach((month,i)=>{
+    const previous=prior.months[i];
+    write([month.start+' – '+month.end,month.count?month.amount:null,note(month),
+      previous.start+' – '+previous.end,previous.count?previous.amount:null,note(previous)]);
+  });
+  write([]);
+  write(['Category',...comparisonHeader.slice(1)],'header');
+  for(const category of categories) comparison(category.name,category.current,category.prior);
+  if(oneOffs.length){
+    write([]);
+    write(['Largest one-offs','Date','Amount (IDR)'],'header');
+    for(const row of oneOffs) write([row.description,row.day,row.amount]);
+  }
+  sheet.getElementsByTagNameNS(sheetNs, 'dimension')[0].setAttribute('ref','A1:F'+index);
+  files[sheetPath]=strToU8(serializer.serializeToString(sheet));
   return zipSync(files);
 }

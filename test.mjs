@@ -49,20 +49,16 @@ test('monthly assets uses dated values and reports partial coverage without assu
   asset('Opening unknown','2026-12-22',900000)
  ];
  const period={start:'2026-11-28',end:'2026-12-27'};
- const income=[{amount:6000000,mine:1},{amount:999999,mine:0}];
- const expenses=[{amount:1250000,mine:1,day:'2026-12-02'},{amount:-150000,mine:1,day:'2026-12-13'},
-  {amount:99999,mine:0,day:'2026-12-01'},{amount:120000,mine:1,day:'2026-12-28'}];
- const result=monthlyAssetSummary(period,period.end,rows,income,expenses);
- assert.equal(result.surplus,4900000);
- assert.equal(result.assets.delta,3200000);
- assert.equal(result.assets.missing,1);
- assert.equal(result.assets.carried,1);
- assert.equal(result.assets.holdings.find(row=>row.name==='Bank').openingDay,'2026-11-24');
- assert.equal(result.assets.holdings.find(row=>row.name==='Bank').closingDay,'2026-12-24');
- assert.equal(result.assets.holdings.find(row=>row.name==='New position').before,0);
- assert.equal(result.assets.holdings.find(row=>row.name==='Opening unknown').before,null);
- assert.equal(monthlyAssetSummary(period,'2026-12-12',rows,income,expenses).surplus,4750000);
- assert.equal(monthlyAssetSummary(period,'2026-11-27',rows,income,expenses),null);
+ const result=monthlyAssetSummary(period,period.end,rows);
+ assert.equal(result.delta,3200000);
+ assert.equal(result.missing,1);
+ assert.equal(result.carried,1);
+ assert.equal(result.holdings.find(row=>row.name==='Bank').openingDay,'2026-11-24');
+ assert.equal(result.holdings.find(row=>row.name==='Bank').closingDay,'2026-12-24');
+ assert.equal(result.holdings.find(row=>row.name==='New position').before,0);
+ assert.equal(result.holdings.find(row=>row.name==='Opening unknown').before,null);
+ assert.equal(monthlyAssetSummary(period,'2026-12-12',rows).closingDate,'2026-12-12');
+ assert.equal(monthlyAssetSummary(period,'2026-11-27',rows),null);
  assert.equal(assetTrendChange(rows,period.end).fullYear,false);
  assert.equal(assetTrendChange(rows,period.end).missing,2);
 });

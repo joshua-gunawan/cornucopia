@@ -64,7 +64,7 @@ Select a budget cycle and open Expenses → Transactions → Export Excel. Revie
 
 In Expenses → Spending review, YTD compares matching calendar dates and TTM compares consecutive sets of 12 completed budget cycles. Mark expenses Regular or One-off when editing or in the review. Historical and imported expenses begin Unclassified. Download Excel review exports the selected comparison window and scope.
 
-Assets → Monthly summary compares your recorded income and net spending with the change in personal holdings. Each valuation uses the most recent record on or before its cutoff. Review the valuation dates when a balance was carried forward or a comparison is partial. Enter the acquisition date for a genuinely new holding to confirm a zero opening value.
+Assets → Monthly summary shows the change in personal holdings. Each valuation uses the most recent record on or before its cutoff. Review the valuation dates when a balance was carried forward or a comparison is partial. Enter the acquisition date for a genuinely new holding to confirm a zero opening value.
 
 ## Forwarded Gmail alerts
 

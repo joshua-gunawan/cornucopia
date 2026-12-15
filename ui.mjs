@@ -663,9 +663,8 @@ function client(installNumbers,createComponents,theme){
   function monthlyAssetSummary(){
     const {start,end,asOf}=data.cycle;
     const heading=top('Monthly summary')+'<p class="muted">'+safe(fullDate(start)+' – '+fullDate(asOf<start?end:asOf))+'</p>';
-    const summary=data.monthlyAssets;
-    if(!summary)return card(heading+empty('The summary appears once this budget cycle begins.'));
-    const {income,spending,surplus,assets:movement}=summary;
+    const movement=data.monthlyAssets;
+    if(!movement)return card(heading+empty('The summary appears once this budget cycle begins.'));
     const movementLabel=movement.missing?'Partial · '+movement.missing+' '+(movement.missing===1?'holding lacks':'holdings lack')+' an opening value.':'';
     const carryLabel=movement.carried?movement.carried+' '+(movement.carried===1?'holding has':'holdings have')+' no new valuation.':'';
     const valuationRows=movement.holdings.map(holding=>{
@@ -677,19 +676,13 @@ function client(installNumbers,createComponents,theme){
         '</small></dt><dd>'+fmt(holding.after)+'</dd></div></dl></div>';
     }).join('');
     return card(heading+
-      '<dl class="asset-change calculation-row"><dt>Cash surplus '+calculationInfo('cash-calculation','Cash surplus',
-        'My recorded cycle income minus my recorded expenses through the closing date. Refunds reduce expenses. Pocket allocations are outside this calculation.')+
-      '</dt><dd>'+compactMoney(surplus,true)+'</dd></dl>'+
-      '<dl class="summary-lines"><div><dt>Income recorded for this cycle</dt><dd>'+compactMoney(income)+'</dd></div>'+
-      '<div><dt>My expenses through '+safe(pretty(asOf))+'</dt><dd>'+compactMoney(spending)+'</dd></div></dl>'+
       '<dl class="asset-change calculation-row"><dt>Change in tracked assets '+calculationInfo('assets-calculation','Change in tracked assets',
         'Closing value minus opening value, using each holding’s latest valuation on or before each cutoff. Includes recorded currency conversions and scheduled depreciation.')+
       '</dt><dd>'+(movement.delta===null?'—':compactMoney(movement.delta,true))+'</dd></dl>'+
       '<p class="bartext">'+safe([movementLabel,carryLabel].filter(Boolean).join(' ')||(!movement.holdings.length?'Record valuations to see asset change.':''))+'</p>'+
       (movement.delta===null?'':'<dl class="summary-lines"><div><dt>Opening · '+safe(pretty(movement.openingDate))+'</dt><dd>'+
         compactMoney(movement.opening)+'</dd></div><div><dt>Closing · '+safe(pretty(movement.closingDate))+'</dt><dd>'+
-        compactMoney(movement.closing)+'</dd></div>'+
-        (movement.missing?'':'<div><dt>Difference from cash surplus</dt><dd>'+compactMoney(movement.delta-surplus,true)+'</dd></div>')+'</dl>')+
+        compactMoney(movement.closing)+'</dd></div></dl>')+
       (valuationRows?'<details class="assetitem" data-valuation-dates><summary>View valuation dates</summary>'+
         '<p class="muted">Cutoffs '+safe(fullDate(movement.openingDate)+' and '+fullDate(movement.closingDate))+
         '. Partial totals use holdings with a comparable opening value.</p>'+valuationRows+'</details>':''));

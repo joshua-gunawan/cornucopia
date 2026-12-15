@@ -117,7 +117,7 @@ export async function api(req,env,user,email=''){
  for(const b of previousBudgets)b.my_allocation=b.scope==='shared'?contributionsById.get(b.id)?.previous||0:b.limit_idr;
  const assetTrendEnd=lastCompletedClose(period,today);
  return response({me:{name:email?.split('@')[0]||'Member'},budgets,expenses:allExpenses.filter(e=>e.day>=period.start),previousExpenses:allExpenses.filter(e=>e.day<period.start),assets,suggestions,previousBudgets,incomes,
-  monthlyAssets:monthlyAssetSummary(period,asOf,assets,incomes,allExpenses),assetTrendEnd,assetTrendChange:assetTrendChange(assets,assetTrendEnd),
+  monthlyAssets:monthlyAssetSummary(period,asOf,assets),assetTrendEnd,assetTrendChange:assetTrendChange(assets,assetTrendEnd),
   cycle:{...period,today,asOf,current,isCurrent}});
  }
  if(req.method!=='POST')return response({error:'Unknown route'},404);

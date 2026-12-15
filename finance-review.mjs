@@ -131,11 +131,7 @@ export function assetTrendChange(rows, close){
   return {opening, fullYear:opening === yearAgo, comparable:delta !== null, missing, byClass, openingByClass};
 }
 
-export function monthlyAssetSummary(period, asOf, rows, incomes, expenses){
+export function monthlyAssetSummary(period, asOf, rows){
   if(asOf < period.start) return null;
-  const income = incomes.filter(row => row.mine).reduce((sum, row) => sum + row.amount, 0);
-  const spending = expenses.filter(row => row.mine && row.day >= period.start && row.day <= asOf)
-    .reduce((sum, row) => sum + row.amount, 0);
-  return {income, spending, surplus:income - spending,
-    assets:assetMovement(rows, addDays(period.start, -1), asOf)};
+  return assetMovement(rows, addDays(period.start, -1), asOf);
 }

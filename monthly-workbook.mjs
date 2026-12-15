@@ -218,7 +218,7 @@ export async function writeSpendingReviewWorkbook(report, mode, scope){
       writeCell(row, col+index, style, {value});
     });
   }
-  const {current,prior,comparable,classified,categories,oneOffs}=report;
+  const {current,prior,comparable,categories}=report;
   function comparison(label, selected, previous){
     const change=comparable?selected-previous:null;
     write([label,current.recorded?selected:null,prior.recorded?previous:null,change,
@@ -227,17 +227,13 @@ export async function writeSpendingReviewWorkbook(report, mode, scope){
   const range = value => value.months[0].start+' – '+value.months.at(-1).end;
   const coverage = value => value.recorded+' of '+value.months.length+' months with records; '+value.imported+' with imported entries';
   const note = month => !month.count?'No records':month.imported?'Includes imports':'Recorded';
-  const comparisonHeader = ['Spending group','Selected (IDR)','Prior (IDR)','Change (IDR)','Change (%)'];
+  const comparisonHeader = ['Metric','Selected (IDR)','Prior (IDR)','Change (IDR)','Change (%)'];
   write([mode==='ytd'?'Year-to-date spending review':'Trailing 12 months spending review'],'title');
   write(['Scope',scope==='shared'?'Shared spending':'My spending']);
   write(['Selected period',range(current),coverage(current)]);
   write(['Prior period',range(prior),coverage(prior)]);
   write(comparisonHeader,'header');
   comparison('Total spending',current.amount,prior.amount);
-  comparison('Excluding confirmed one-offs',current.amount-classified['one-off'].current,prior.amount-classified['one-off'].prior);
-  for(const [id,label] of [['regular','Regular'],['one-off','One-off'],['unclassified','Unclassified']]){
-    comparison(label,classified[id].current,classified[id].prior);
-  }
   write([]);
   write(['Selected month','Selected (IDR)','Selected coverage','Prior month','Prior (IDR)','Prior coverage'],'header');
   current.months.forEach((month,i)=>{
@@ -248,11 +244,6 @@ export async function writeSpendingReviewWorkbook(report, mode, scope){
   write([]);
   write(['Category',...comparisonHeader.slice(1)],'header');
   for(const category of categories) comparison(category.name,category.current,category.prior);
-  if(oneOffs.length){
-    write([]);
-    write(['Largest one-offs','Date','Amount (IDR)'],'header');
-    for(const row of oneOffs) write([row.description,row.day,row.amount]);
-  }
   sheet.getElementsByTagNameNS(sheetNs, 'dimension')[0].setAttribute('ref','A1:F'+index);
   files[sheetPath]=strToU8(serializer.serializeToString(sheet));
   return zipSync(files);

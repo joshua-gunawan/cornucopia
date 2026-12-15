@@ -17,27 +17,26 @@ test('spending review lines up YTD and completed budget cycles and keeps incompl
  assert.deepEqual(ttm.current[0],{start:'2025-12-28',end:'2026-01-27'});
  assert.deepEqual(ttm.current.at(-1),{start:'2026-11-28',end:'2026-12-27'});
  assert.equal(ttm.prior.at(-1).end,'2025-12-27');
- const row=(id,day,amount,category,spending_type,owner='a')=>({id,day,amount,category,spending_type,owner});
+ const row=(id,day,amount,category,spending_type)=>({id,day,amount,category,spending_type});
  const reviewed=spendingReview(ytd,[
   row('a','2023-02-28',100,'Food','regular'),row('b','2024-02-29',180,'Food','regular'),
   row('csv-c','2024-01-01',200,'Travel','one-off'),row('d','2024-01-07',-30,'Travel','one-off'),
-  row('e','2024-02-05',10,'Others','unclassified'),row('f','2024-02-01',20,'Others','unclassified','b'),
+  row('e','2024-02-05',10,'Others','unclassified'),row('f','2024-02-01',20,'Others','unclassified'),
   row('excluded','2023-03-01',999,'Food','regular')
- ],'a');
+ ]);
  assert.equal(reviewed.current.amount,380);
  assert.equal(reviewed.prior.amount,100);
  assert.equal(reviewed.prior.recorded,1);
  assert.equal(reviewed.current.imported,1);
- assert.deepEqual(reviewed.classified['one-off'],{current:170,prior:0});
- assert.equal(reviewed.categories[0].name,'Travel');
- assert.deepEqual(reviewed.toReview.map(row=>row.id),['e']);
- assert.equal(spendingReview(ytd,[],'a').comparable,false);
+ assert.deepEqual(reviewed.categories[0],{name:'Travel',current:170,prior:0});
+ assert.equal(spendingReview(ytd,[]).comparable,false);
  const files=unzipSync(await writeSpendingReviewWorkbook(reviewed,'ytd','mine'));
  const sheet=strFromU8(files['xl/worksheets/sheet1.xml']);
  assert.match(sheet,/Year-to-date spending review/);
  assert.match(sheet,/<c r="D6" s="\d+"><v>280<\/v>/);
  assert.match(sheet,/Includes imports/);
  assert.match(sheet,/No records/);
+ assert.doesNotMatch(sheet,/one-off|unclassified|\bregular\b/i);
 });
 
 test('monthly assets uses dated values and reports partial coverage without assuming a zero opening',()=>{

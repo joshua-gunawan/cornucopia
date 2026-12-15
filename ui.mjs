@@ -440,7 +440,7 @@ function client(installNumbers,createComponents,theme){
     const header='<div class="topline"><h2>Spending review</h2>'+btn('spending-review','Back to transactions','smallbtn')+'</div>'+filters;
     if(reviewError)return card(header+'<p class="msg" role="alert">'+safe(reviewError)+' '+btn('review-retry','Retry','smallbtn')+'</p>');
     if(!reviewData)return card(header+'<p class="muted" role="status">Loading spending review…</p>');
-    const {current,prior,comparable,classified,categories,oneOffs,toReview}=reviewData;
+    const {current,prior,comparable,categories}=reviewData;
     const range=side=>fullDate(side.months[0].start)+' – '+fullDate(side.months.at(-1).end);
     const currentMoney=current.recorded?compactMoney(current.amount):'—', priorMoney=prior.recorded?compactMoney(prior.amount):'—';
     const difference=current.amount-prior.amount, percentage=comparable&&prior.amount>0?difference/prior.amount:null;
@@ -454,19 +454,9 @@ function client(installNumbers,createComponents,theme){
       const metric=point=>point.count?fmt(point.amount)+(point.imported?' <small>Imported</small>':''):'<small>No records</small>';
       return '<tr><th scope="row">'+safe(fullDate(month.end))+'</th><td>'+metric(month)+'</td><td>'+metric(other)+'</td></tr>';
     }).join('');
-    const segments=[['regular','Regular'],['one-off','One-off'],['unclassified','Unclassified']];
     const dataCells=(now,before)=>'<td>'+(current.recorded?fmt(now):'—')+'</td><td>'+(prior.recorded?fmt(before):'—')+
       '</td><td>'+(comparable?changeAmount(now-before):'—')+'</td>';
-    const breakdownRows=segments.map(([id,label])=>'<tr><th scope="row">'+label+'</th>'+
-      dataCells(classified[id].current,classified[id].prior)+'</tr>').join('');
     const drivers=categories.map(item=>'<tr><th scope="row">'+safe(item.name)+'</th>'+dataCells(item.current,item.prior)+'</tr>').join('');
-    const dataTable=(label,body)=>'<table class="review-table" aria-label="'+label+'"><thead><tr><th scope="col">Group</th><th scope="col">Selected</th>'+
-      '<th scope="col">Prior</th><th scope="col">Change</th></tr></thead><tbody>'+body+'</tbody></table>';
-    const items=(entries,editable)=>entries.map(row=>'<div class="review-driver"><span><strong>'+safe(row.description)+'</strong>'+
-      '<small>'+safe(fullDate(row.day))+'</small></span><b>'+fmt(row.amount)+'</b>'+
-      (editable?'<div class="sectionbuttons">'+btn('review-regular','Regular','smallbtn',row.id)+
-        btn('review-one-off','One-off','smallbtn',row.id)+'</div>':'')+'</div>').join('');
-    const excludedNow=current.amount-classified['one-off'].current,excludedPrior=prior.amount-classified['one-off'].prior;
     return '<div class="stack">'+card(header+
       '<div class="review-metrics"><dl><dt>Selected period</dt><dd>'+currentMoney+'</dd><dd class="muted">'+safe(range(current))+'</dd></dl>'+
       '<dl><dt>Prior period</dt><dd>'+priorMoney+'</dd><dd class="muted">'+safe(range(prior))+'</dd></dl>'+
@@ -477,13 +467,9 @@ function client(installNumbers,createComponents,theme){
       '<details class="assetitem"><summary>Monthly values</summary><table class="review-table" aria-label="Monthly spending">'+
       '<thead><tr><th scope="col">Period ending</th><th scope="col">Selected</th><th scope="col">Prior</th></tr></thead><tbody>'+
       rows+'</tbody></table></details><a class="smallbtn" href="'+safe(reviewUrl(true))+'">Download Excel review</a>')+
-      card(top('Regular and one-off spending')+
-      '<p class="bartext">Excluding confirmed one-offs: '+(current.recorded?compactMoney(excludedNow):'—')+
-      (comparable?' · '+compactMoney(excludedNow-excludedPrior,true)+' vs prior':'')+'</p>'+dataTable('Spending patterns',breakdownRows)+
-      (oneOffs.length?'<details class="assetitem"><summary>Largest one-offs</summary>'+items(oneOffs,false)+'</details>':'')+
-      (toReview.length?'<details class="assetitem review-unclassified"><summary>Review largest unclassified expenses</summary>'+
-        items(toReview,true)+'<p class="msg" role="alert" data-review-save-error></p></details>':'')+
-      (drivers?'<details class="assetitem"><summary>Category drivers</summary>'+dataTable('Category drivers',drivers)+'</details>':''))+'</div>';
+      (drivers?card(top('Category drivers')+'<table class="review-table" aria-label="Category drivers">'+
+        '<thead><tr><th scope="col">Category</th><th scope="col">Selected</th><th scope="col">Prior</th><th scope="col">Change</th></tr></thead>'+
+        '<tbody>'+drivers+'</tbody></table>'):'')+'</div>';
   }
   async function loadSpendingReview(){
     const seq=++reviewRequest;
@@ -497,27 +483,6 @@ function client(installNumbers,createComponents,theme){
       if(seq===reviewRequest)reviewError=error.message;
     }
     if(seq===reviewRequest&&tab==='expenses'&&reviewOpen)draw();
-  }
-  async function classifyReview(button){
-    const details=button.closest('details');
-    const message=details.querySelector('[data-review-save-error]');
-    const buttons=[...details.querySelectorAll('button')];
-    buttons.forEach(button=>{button.disabled=true});
-    message.textContent='';
-    try{
-      const result=await fetch('/api/spending-type',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({id:button.dataset.id,spending_type:button.dataset.cmd.slice(7)})});
-      if(!result.ok)throw Error('Could not update this expense. Try again.');
-      const expense=data?.expenses.find(row=>row.id===button.dataset.id);
-      if(expense)expense.spending_type=button.dataset.cmd.slice(7);
-      if(tab==='expenses'&&reviewOpen){
-        await loadSpendingReview();
-        const panel=root.querySelector('.review-unclassified');
-        if(panel){panel.open=true;panel.querySelector('summary').focus({preventScroll:true});}
-      }
-    }catch(error){
-      message.textContent=error.message;
-    }finally{buttons.forEach(button=>{button.disabled=false})}
   }
   function expenseBreakdown(current,prior,compareThrough){
     const categories=new Map();
@@ -800,7 +765,6 @@ function client(installNumbers,createComponents,theme){
     const scrub=activeScrub;
     const reviewFocus=document.activeElement?.matches('[data-cmd="review-window"],[data-cmd="review-scope"]')?document.activeElement.dataset:null;
     const valuationDatesOpen=root.querySelector('[data-valuation-dates]')?.open;
-    const unclassifiedOpen=root.querySelector('.review-unclassified')?.open;
     const openAccount=root.querySelector('.account-menu[open]')?.classList.contains('profile-mobile')?'profile-mobile':
       root.querySelector('.account-menu[open]')?'profile-desktop':'';
     chartDays={};
@@ -824,7 +788,6 @@ function client(installNumbers,createComponents,theme){
     });
     if(openAccount)root.querySelector('.'+openAccount).open=true;
     if(valuationDatesOpen&&root.querySelector('[data-valuation-dates]'))root.querySelector('[data-valuation-dates]').open=true;
-    if(unclassifiedOpen&&root.querySelector('.review-unclassified'))root.querySelector('.review-unclassified').open=true;
     if(reviewFocus)root.querySelector('[data-cmd="'+reviewFocus.cmd+'"][data-id="'+reviewFocus.id+'"]')?.focus({preventScroll:true});
     const categoryStrip=root.querySelector('.transaction-filters');
     if(categoryStrip&&categoryScroll)categoryStrip.scrollLeft=categoryScroll;
@@ -1256,9 +1219,7 @@ function client(installNumbers,createComponents,theme){
       '<label>Category (optional)<select name="category"><option value="">Uncategorized</option>'+
       choices.map(c=>'<option value="'+safe(c)+'" '+(c===entry?.category?'selected':'')+'>'+safe(c)+'</option>').join('')+
       '<option value="">Add a custom category…</option></select></label>'+
-      '<label hidden>Custom category<input name="custom_category" maxlength="80" disabled></label>'+
-      select('spending_type','Spending pattern',[['unclassified','Unclassified'],['regular','Regular'],['one-off','One-off']],
-        entry?.spending_type||'unclassified')+'</div></details>';
+      '<label hidden>Custom category<input name="custom_category" maxlength="80" disabled></label></div></details>';
     modal(editing?'Edit expense':reviewing?'Review expense':quickLog?'What did you spend?':'Add expense',
       field('note','Expense name','text',entry?.note,'maxlength="500"'+(quickLog?' placeholder="Where at?"':''))+
       field('amount','Amount (IDR)','number',entry?.amount,'step="1"'+(quickLog?' placeholder="How much?"':''))+
@@ -1415,7 +1376,7 @@ function client(installNumbers,createComponents,theme){
     if(cmd==='review-window')reviewMode=id;
     if(cmd==='review-scope')reviewScope=id;
     loadSpendingReview();return;
-  }if(cmd==='review-regular'||cmd==='review-one-off'){classifyReview(el);return}if(cmd==='toggle-amounts'){
+  }if(cmd==='toggle-amounts'){
     const preserved='details:not(.allocation-entry-row details)';
     const expanded=[...root.querySelectorAll(preserved)].map(el=>el.open);
     amountsHidden=!amountsHidden;

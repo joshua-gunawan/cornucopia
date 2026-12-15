@@ -6,8 +6,6 @@ const closeOffset = (close, months) => {
   const [year, month] = parts(close);
   return dateAt(year, month - 1 + months, 27);
 };
-export const spendingTypes = ['unclassified', 'regular', 'one-off'];
-
 export function lastCompletedClose(period, today){
   if(period.end < today) return period.end;
   const [year, month, day] = parts(today);
@@ -34,10 +32,8 @@ export function reviewPeriods(mode, period, today){
   return {current:intervals(0), prior:intervals(-1)};
 }
 
-export function spendingReview(periods, expenses, viewer){
+export function spendingReview(periods, expenses){
   const categories = new Map();
-  const classified = Object.fromEntries(spendingTypes.map(type => [type, {current:0, prior:0}]));
-  const drivers = {'one-off':[], unclassified:[]};
   function summarize(intervals, side){
     const months = intervals.map(interval => ({...interval, amount:0, count:0, imported:false}));
     for(const row of expenses){
@@ -49,11 +45,6 @@ export function spendingReview(periods, expenses, viewer){
       const category = row.category.trim() || 'Uncategorized';
       if(!categories.has(category)) categories.set(category, {name:category, current:0, prior:0});
       categories.get(category)[side] += row.amount;
-      const type = row.spending_type || 'unclassified';
-      classified[type][side] += row.amount;
-      if(side === 'current' && Object.hasOwn(drivers, type)){
-        drivers[type].push({id:row.id, amount:row.amount, day:row.day, description:row.note || category, mine:row.owner === viewer});
-      }
     }
     return {months, amount:months.reduce((sum, month) => sum + month.amount, 0),
       recorded:months.filter(month => month.count).length, imported:months.filter(month => month.imported).length};
@@ -61,11 +52,10 @@ export function spendingReview(periods, expenses, viewer){
   const current = summarize(periods.current, 'current');
   const prior = summarize(periods.prior, 'prior');
   const comparable = current.recorded > 0 && prior.recorded > 0;
-  const top = entries => entries.sort((a,b) => Math.abs(b.amount) - Math.abs(a.amount) || b.day.localeCompare(a.day)).slice(0,5);
-  return {current, prior, comparable, classified, categories:[...categories.values()].sort((a,b) => {
+  return {current, prior, comparable, categories:[...categories.values()].sort((a,b) => {
     const rank = row => Math.abs(comparable ? row.current - row.prior : row.current);
     return rank(b) - rank(a) || a.name.localeCompare(b.name);
-  }), oneOffs:top(drivers['one-off']), toReview:top(drivers.unclassified.filter(row => row.mine))};
+  })};
 }
 
 const key = row => JSON.stringify([row.name, row.platform]);

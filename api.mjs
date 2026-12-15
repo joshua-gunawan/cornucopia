@@ -1,6 +1,6 @@
 import {pocketLedger} from './pockets.mjs';
 import {monthlyReport, spendingCategories} from './monthly-report.mjs';
-import {assetTrendChange, lastCompletedClose, monthlyAssetSummary, reviewPeriods, spendingReview, spendingTypes} from './finance-review.mjs';
+import {assetTrendChange, lastCompletedClose, monthlyAssetSummary, reviewPeriods, spendingReview} from './finance-review.mjs';
 class InputError extends Error {}
 function check(condition,message){if(!condition) throw new InputError(message)}
 function string(v,max=160){check(typeof v==='string' && v.trim() && v.trim().length<=max,'Please check the text fields.');return v.trim()}
@@ -41,12 +41,12 @@ export async function api(req,env,user,email=''){
   const mode=url.searchParams.get('window')||'ytd', scope=url.searchParams.get('scope')||'mine';
   check(['ytd','ttm'].includes(mode)&&['mine','shared'].includes(scope),'Choose a review window and scope.');
   const periods=reviewPeriods(mode,period,today);
-  const expenses=await rows(`SELECT e.id,e.owner,e.amount,e.category,e.day,e.note,e.spending_type FROM expenses e
+  const expenses=await rows(`SELECT e.id,e.amount,e.category,e.day FROM expenses e
     LEFT JOIN budgets b ON b.id=e.budget_id
     WHERE ${scope==='shared'?"b.scope='shared'":"e.owner=? AND (b.owner=? OR b.scope='shared' OR e.budget_id IS NULL)"}
     AND e.day BETWEEN ? AND ? ORDER BY e.day,e.rowid`,
     ...(scope==='shared'?[]:[user,user]),periods.prior[0].start,periods.current.at(-1).end);
-  const review=spendingReview(periods,expenses,user);
+  const review=spendingReview(periods,expenses);
   if(url.searchParams.get('format')==='xlsx'){
    const {spreadsheetMime,writeSpendingReviewWorkbook}=await import('./monthly-workbook.mjs');
    const month=periods.current.at(-1).end.slice(0,7);
@@ -90,7 +90,7 @@ export async function api(req,env,user,email=''){
  await q("INSERT OR IGNORE INTO budgets(id,owner,name,scope,type) SELECT 'default-'||?||'-'||j.key,?,j.value,'personal',CASE j.value WHEN 'Transport' THEN 'needs' WHEN 'Wants' THEN 'wants' WHEN 'Hangout' THEN 'wants' ELSE 'unassigned' END FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM budgets WHERE owner=? AND scope='personal' AND lower(trim(name))=lower(j.value))",user,user,JSON.stringify(defaults),user).run();
  const [budgets,previousBudgets,allExpenses,assets,suggestions,incomes,contributions,orderRows,notes]=await Promise.all([
  rows(pocketLedger+"SELECT * FROM selected ORDER BY name",period.start,asOf,user), limitsFor(period.previous),
- rows("SELECT e.id,e.budget_id,e.amount,e.category,e.note,e.day,e.spending_type,e.owner=? AS mine FROM expenses e LEFT JOIN budgets b ON b.id=e.budget_id WHERE (b.owner=? OR b.scope='shared' OR (e.budget_id IS NULL AND e.owner=?)) AND day BETWEEN ? AND ? ORDER BY day DESC,e.rowid DESC",user,user,user,period.previous,period.end),
+ rows("SELECT e.id,e.budget_id,e.amount,e.category,e.note,e.day,e.owner=? AS mine FROM expenses e LEFT JOIN budgets b ON b.id=e.budget_id WHERE (b.owner=? OR b.scope='shared' OR (e.budget_id IS NULL AND e.owner=?)) AND day BETWEEN ? AND ? ORDER BY day DESC,e.rowid DESC",user,user,user,period.previous,period.end),
  rows("SELECT id,name,platform,kind,classification,currency,quantity,price,fx,day,dep_end,residual,acquired_day FROM assets WHERE owner=? AND day<=? ORDER BY day DESC,rowid DESC",user,asOf),
  isCurrent?rows("SELECT id,note,amount,day FROM suggestions WHERE owner=? AND status='pending' ORDER BY day DESC",user):[],
  rows("SELECT id,name,amount,scope,income_type,owner=? AS mine FROM income_entries WHERE start=? AND "+visible+" ORDER BY rowid",user,period.start,user),
@@ -206,13 +206,7 @@ export async function api(req,env,user,email=''){
  }else if(action==='expense'){
  if(x.budget_id!==null)await budget(x.budget_id);
  const n=amount(x.amount);check(n!==0,'Enter a nonzero amount.');
- const type=x.spending_type??null;
- check(type===null||spendingTypes.includes(type),'Choose a spending pattern.');
- const result=await q("INSERT INTO expenses(id,owner,budget_id,amount,category,note,day,spending_type) VALUES(?,?,?,?,?,?,?,COALESCE(?,'unclassified')) ON CONFLICT(id) DO UPDATE SET budget_id=excluded.budget_id,amount=excluded.amount,category=excluded.category,note=excluded.note,day=excluded.day,spending_type=COALESCE(?,expenses.spending_type) WHERE expenses.owner=excluded.owner",id,user,x.budget_id,n,string(x.category||'Uncategorized'),String(x.note||'').slice(0,500),day(x.day),type,type).run();check(result.meta.changes,'Expense unavailable.');
- }else if(action==='spending-type'){
- check(spendingTypes.includes(x.spending_type),'Choose a spending pattern.');
- const result=await q('UPDATE expenses SET spending_type=? WHERE id=? AND owner=?',x.spending_type,id,user).run();
- check(result.meta.changes,'Expense unavailable.');
+ const result=await q("INSERT INTO expenses(id,owner,budget_id,amount,category,note,day) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET budget_id=excluded.budget_id,amount=excluded.amount,category=excluded.category,note=excluded.note,day=excluded.day WHERE expenses.owner=excluded.owner",id,user,x.budget_id,n,string(x.category||'Uncategorized'),String(x.note||'').slice(0,500),day(x.day)).run();check(result.meta.changes,'Expense unavailable.');
  }else if(action==='delete-expense'){await q('DELETE FROM expenses WHERE id=? AND owner=?',id,user).run()
  }else if(action==='asset'||action==='asset-snapshot'){
  const bulk=action==='asset-snapshot';
@@ -250,9 +244,7 @@ export async function api(req,env,user,email=''){
  }else if(action==='approve'){
  const reviewedAmount=x.amount==null?null:amount(x.amount);check(reviewedAmount!==0,'Enter the actual amount charged to the pocket.');
  if(x.budget_id!==null)await budget(x.budget_id);
- const type=x.spending_type??'unclassified';
- check(spendingTypes.includes(type),'Choose a spending pattern.');
- await db.batch([q("INSERT OR IGNORE INTO expenses(id,owner,budget_id,amount,category,note,day,spending_type) SELECT 'draft-'||id,owner,?,COALESCE(?,amount),?,COALESCE(?,note),COALESCE(?,day),? FROM suggestions WHERE id=? AND owner=? AND status='pending'",x.budget_id,reviewedAmount,string(x.category||'Other'),x.note==null?null:string(x.note,500),x.day==null?null:day(x.day),type,id,user),q("UPDATE suggestions SET status='approved' WHERE id=? AND owner=? AND status='pending'",id,user)]);
+ await db.batch([q("INSERT OR IGNORE INTO expenses(id,owner,budget_id,amount,category,note,day) SELECT 'draft-'||id,owner,?,COALESCE(?,amount),?,COALESCE(?,note),COALESCE(?,day) FROM suggestions WHERE id=? AND owner=? AND status='pending'",x.budget_id,reviewedAmount,string(x.category||'Other'),x.note==null?null:string(x.note,500),x.day==null?null:day(x.day),id,user),q("UPDATE suggestions SET status='approved' WHERE id=? AND owner=? AND status='pending'",id,user)]);
  }else if(action==='dismiss'){await q("UPDATE suggestions SET status='dismissed' WHERE id=? AND owner=? AND status='pending'",id,user).run()}
  else return response({error:'Unknown route'},404);
  return response({ok:true,id});

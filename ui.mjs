@@ -407,7 +407,12 @@ function client(installNumbers,createComponents,theme){
     return '/api/spending-review?'+params;
   }
   const fullDate=day=>monthLabel(new Date(day+'T12:00Z'),{day:'numeric',month:'short',year:'numeric'});
-  const changeAmount=amount=>amountsHidden?mask:(amount>0?'+':amount<0?'−':'')+exactMoney(Math.abs(amount));
+  function reviewAmount(value,signed=false){
+    if(amountsHidden)return mask;
+    const sign=value<0?'−':signed&&value>0?'+':'';
+    return '<span class="review-amount-full">'+sign+exactMoney(Math.abs(value))+'</span>'+
+      '<span class="review-amount-compact">'+compactMoney(value,signed)+'</span>';
+  }
   function calculationInfo(id,label,description){
     return '<button type="button" class="calculation-info" aria-label="'+safe(label)+' calculation" aria-describedby="'+id+
       '" aria-expanded="false" data-calculation><span aria-hidden="true">i</span></button>'+
@@ -432,6 +437,33 @@ function client(installNumbers,createComponents,theme){
     return '<div class="review-key"><span><i class="review-current"></i>Selected period</span><span><i class="review-prior"></i>Prior period</span></div>'+
       '<svg class="review-plot" viewBox="0 0 520 117" aria-hidden="true"><path d="M20 '+y(0)+'H500"/>'+bars+'</svg>';
   }
+  function categoryWaterfall(steps,comparable){
+    if(amountsHidden)return '<p class="muted">Amounts are hidden.</p>';
+    if(!comparable)return '<p class="muted">Record spending in both periods to compare category changes.</p>';
+    if(!steps?.length)return '<p class="muted">Category spending was the same in both periods.</p>';
+    let running=0;
+    const rows=steps.map(step=>{
+      const start=running;
+      running+=step.change;
+      return {...step,start,end:running};
+    });
+    rows.push({name:'Net change',change:running,start:0,end:running,total:true});
+    const minimum=Math.min(0,...rows.map(row=>row.end));
+    const maximum=Math.max(0,...rows.map(row=>row.end));
+    const position=value=>(value-minimum)/(maximum-minimum)*100;
+    const items=rows.map(row=>{
+      const from=position(row.start), to=position(row.end);
+      const color=row.total?'waterfall-total':row.change<0?'waterfall-decrease':'waterfall-increase';
+      const style='--zero:'+position(0)+'%;--from:'+(row.total?to:from)+'%;--to:'+to+
+        '%;--left:'+Math.min(from,to)+'%;--length:'+Math.abs(to-from)+'%';
+      return '<li class="waterfall-step '+color+'"><span class="waterfall-name">'+safe(row.name)+'</span>'+
+        '<span class="waterfall-track" aria-hidden="true" style="'+style+'"><i class="waterfall-zero"></i><i class="waterfall-bar"></i></span>'+
+        '<span class="waterfall-value">'+compactMoney(row.change,true)+
+        (row.share===undefined?'':'<small>'+safe(row.share<.001?'<0.1%':percent(row.share))+'</small>')+'</span></li>';
+    }).join('');
+    return '<figure class="category-waterfall"><figcaption>Percentages show each group’s share of total movement before increases and decreases offset.</figcaption>'+
+      '<ol aria-label="Category changes and their share of movement">'+items+'</ol></figure>';
+  }
   function spendingReviewPage(){
     const controls=(cmd,active,choices,label)=>'<div class="sectionbuttons" role="group" aria-label="'+label+'">'+
       choices.map(([id,name])=>expenseChip(cmd,id,name,active===id)).join('')+'</div>';
@@ -440,7 +472,7 @@ function client(installNumbers,createComponents,theme){
     const header='<div class="topline"><h2>Spending review</h2>'+btn('spending-review','Back to transactions','smallbtn')+'</div>'+filters;
     if(reviewError)return card(header+'<p class="msg" role="alert">'+safe(reviewError)+' '+btn('review-retry','Retry','smallbtn')+'</p>');
     if(!reviewData)return card(header+'<p class="muted" role="status">Loading spending review…</p>');
-    const {current,prior,comparable,categories}=reviewData;
+    const {current,prior,comparable,categories,waterfall}=reviewData;
     const range=side=>fullDate(side.months[0].start)+' – '+fullDate(side.months.at(-1).end);
     const currentMoney=current.recorded?compactMoney(current.amount):'—', priorMoney=prior.recorded?compactMoney(prior.amount):'—';
     const difference=current.amount-prior.amount, percentage=comparable&&prior.amount>0?difference/prior.amount:null;
@@ -451,11 +483,11 @@ function client(installNumbers,createComponents,theme){
       '. Months without records and historical imports may be incomplete.</p>';
     const rows=current.months.map((month,index)=>{
       const other=prior.months[index];
-      const metric=point=>point.count?fmt(point.amount)+(point.imported?' <small>Imported</small>':''):'<small>No records</small>';
+      const metric=point=>point.count?reviewAmount(point.amount)+(point.imported?' <small>Imported</small>':''):'<small>No records</small>';
       return '<tr><th scope="row">'+safe(fullDate(month.end))+'</th><td>'+metric(month)+'</td><td>'+metric(other)+'</td></tr>';
     }).join('');
-    const dataCells=(now,before)=>'<td>'+(current.recorded?fmt(now):'—')+'</td><td>'+(prior.recorded?fmt(before):'—')+
-      '</td><td>'+(comparable?changeAmount(now-before):'—')+'</td>';
+    const dataCells=(now,before)=>'<td>'+(current.recorded?reviewAmount(now):'—')+'</td><td>'+(prior.recorded?reviewAmount(before):'—')+
+      '</td><td>'+(comparable?reviewAmount(now-before,true):'—')+'</td>';
     const drivers=categories.map(item=>'<tr><th scope="row">'+safe(item.name)+'</th>'+dataCells(item.current,item.prior)+'</tr>').join('');
     return '<div class="stack">'+card(header+
       '<div class="review-metrics"><dl><dt>Selected period</dt><dd>'+currentMoney+'</dd><dd class="muted">'+safe(range(current))+'</dd></dl>'+
@@ -467,7 +499,7 @@ function client(installNumbers,createComponents,theme){
       '<details class="assetitem"><summary>Monthly values</summary><table class="review-table" aria-label="Monthly spending">'+
       '<thead><tr><th scope="col">Period ending</th><th scope="col">Selected</th><th scope="col">Prior</th></tr></thead><tbody>'+
       rows+'</tbody></table></details><a class="smallbtn" href="'+safe(reviewUrl(true))+'">Download Excel review</a>')+
-      (drivers?card(top('Category drivers')+'<table class="review-table" aria-label="Category drivers">'+
+      (drivers?card(top('Category drivers')+categoryWaterfall(waterfall,comparable)+'<table class="review-table" aria-label="Category drivers">'+
         '<thead><tr><th scope="col">Category</th><th scope="col">Selected</th><th scope="col">Prior</th><th scope="col">Change</th></tr></thead>'+
         '<tbody>'+drivers+'</tbody></table>'):'')+'</div>';
   }

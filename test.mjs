@@ -39,6 +39,22 @@ test('spending review lines up YTD and completed budget cycles and keeps incompl
  assert.doesNotMatch(sheet,/one-off|unclassified|\bregular\b/i);
 });
 
+test('category waterfall ranks absolute changes and retains offsetting changes in the share of Others',()=>{
+ const periods=reviewPeriods('ytd',{end:'2025-02-27'},'2025-03-01');
+ const changes=[['Others',500],['Transport',-400],['Food',-100],['Gifts',50],['Rent',-50]];
+ const expenses=changes.map(([category,change],index)=>({
+  id:String(index),category,day:change>0?'2025-02-01':'2024-02-01',amount:Math.abs(change)
+ }));
+ const {current,prior,waterfall}=spendingReview(periods,expenses);
+ assert.equal(current.amount-prior.amount,0);
+ assert.deepEqual(waterfall.map(({name,change})=>[name,change]),[
+  ['Others',500],['Transport',-400],['Food',-100],['Other categories',0]
+ ]);
+ assert.equal(waterfall[3].share,100/1100);
+ assert.ok(Math.abs(waterfall.reduce((sum,step)=>sum+step.share,0)-1)<Number.EPSILON);
+ assert.deepEqual(spendingReview(periods,expenses.filter(row=>row.day.startsWith('2025'))).waterfall,[]);
+});
+
 test('monthly assets uses dated values and reports partial coverage without assuming a zero opening',()=>{
  const asset=(name,day,price,extra={})=>({name,day,price,quantity:1,fx:1,platform:'Fixture',classification:'current',...extra});
  const rows=[

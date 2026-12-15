@@ -446,6 +446,38 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .review-table th:first-child{width:28%;text-align:start}
 .review-table th:not(:first-child),.review-table td{text-align:end}
 .review-table small{display:block;color:var(--secondary)}
+.review-amount-full,.review-amount-compact{white-space:nowrap}
+.review-amount-compact{display:none}
+.category-waterfall{margin:0 0 var(--s4)}
+.category-waterfall figcaption{color:var(--secondary);font-size:var(--type-caption);margin-bottom:var(--s2)}
+.category-waterfall ol{list-style:none;margin:0;padding:0}
+.waterfall-step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(60px,max-content);
+ gap:var(--s2);min-height:44px}
+.waterfall-name,.waterfall-value{align-self:center;font-size:var(--type-caption);font-variant-numeric:tabular-nums}
+.waterfall-name{overflow-wrap:anywhere}
+.waterfall-value{text-align:end}
+.waterfall-value small{display:block;color:var(--secondary)}
+.waterfall-track{position:relative}
+.waterfall-track::before,.waterfall-track::after,.waterfall-zero{position:absolute;width:1px;background:var(--field-border)}
+.waterfall-zero{inset:0 auto 0 var(--zero);opacity:.4}
+.waterfall-track::before,.waterfall-track::after{content:"";height:50%}
+.waterfall-track::before{left:var(--from);top:0}
+.waterfall-track::after{left:var(--to);bottom:0}
+.waterfall-step:first-child .waterfall-track::before,.waterfall-total .waterfall-track::after{display:none}
+.waterfall-bar{position:absolute;left:min(var(--left),calc(100% - 2px));top:50%;width:max(2px,var(--length));
+ height:15px;border-radius:3px;background:var(--primary);transform:translateY(-50%)}
+.waterfall-decrease .waterfall-bar{background:var(--status-green)}
+.waterfall-total .waterfall-bar{background:var(--secondary-series)}
+.waterfall-total{font-weight:600}
+@media(max-width:767px){
+ .review-amount-full{display:none}
+ .review-amount-compact{display:inline}
+ .review-table th:first-child{width:25%}
+ .review-table th,.review-table td{padding-inline:2px}
+}
+@media(max-width:375px){
+ .review-amount-compact{font-size:.6875rem}
+}
 @media(max-width:500px){
  .review-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .review-metrics dl:last-child{grid-column:1/-1}

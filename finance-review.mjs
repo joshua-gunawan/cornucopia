@@ -52,10 +52,24 @@ export function spendingReview(periods, expenses){
   const current = summarize(periods.current, 'current');
   const prior = summarize(periods.prior, 'prior');
   const comparable = current.recorded > 0 && prior.recorded > 0;
-  return {current, prior, comparable, categories:[...categories.values()].sort((a,b) => {
+  const ordered = [...categories.values()].sort((a,b) => {
     const rank = row => Math.abs(comparable ? row.current - row.prior : row.current);
     return rank(b) - rank(a) || a.name.localeCompare(b.name);
-  })};
+  });
+  const waterfall = [];
+  if(comparable){
+    const changes = ordered.map(row => ({name:row.name, change:row.current-row.prior})).filter(row => row.change);
+    const magnitude = changes.reduce((sum,row) => sum + Math.abs(row.change),0);
+    const top = changes.slice(0,3);
+    const others = changes.slice(3);
+    waterfall.push(...top.map(row => ({...row, share:Math.abs(row.change)/magnitude})));
+    if(others.length)waterfall.push({
+      name:top.some(row => row.name.toLowerCase()==='others')?'Other categories':'Others',
+      change:others.reduce((sum,row) => sum + row.change,0),
+      share:others.reduce((sum,row) => sum + Math.abs(row.change),0)/magnitude
+    });
+  }
+  return {current, prior, comparable, categories:ordered, waterfall};
 }
 
 const key = row => JSON.stringify([row.name, row.platform]);

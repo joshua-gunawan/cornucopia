@@ -39,11 +39,16 @@ export async function api(req,env,user,email=''){
  const personalId='daily-'+user;
  if(req.method==='GET' && action==='spending-review'){
   const mode=url.searchParams.get('window')||'ytd', scope=url.searchParams.get('scope')||'mine';
-  check(['ytd','ttm'].includes(mode)&&['mine','shared'].includes(scope),'Choose a review window and scope.');
+  check(['ytd','ttm'].includes(mode)&&['mine','shared','total'].includes(scope),'Choose a review window and scope.');
   const periods=reviewPeriods(mode,period,today);
+  const filter={
+   mine:"e.owner=? AND (b.owner=? OR b.scope='shared' OR e.budget_id IS NULL)",
+   shared:"b.scope='shared'",
+   total:"b.scope='shared' OR (e.owner=? AND (b.owner=? OR e.budget_id IS NULL))"
+  }[scope];
   const expenses=await rows(`SELECT e.id,e.amount,e.category,e.day FROM expenses e
     LEFT JOIN budgets b ON b.id=e.budget_id
-    WHERE ${scope==='shared'?"b.scope='shared'":"e.owner=? AND (b.owner=? OR b.scope='shared' OR e.budget_id IS NULL)"}
+    WHERE (${filter})
     AND e.day BETWEEN ? AND ? ORDER BY e.day,e.rowid`,
     ...(scope==='shared'?[]:[user,user]),periods.prior[0].start,periods.current.at(-1).end);
   const review=spendingReview(periods,expenses);

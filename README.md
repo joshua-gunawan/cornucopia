@@ -66,6 +66,16 @@ In Expenses → Spending review, YTD compares matching calendar dates and TTM co
 
 Assets → Monthly summary shows the change in personal holdings. Each valuation uses the most recent record on or before its cutoff. Review the valuation dates when a balance was carried forward or a comparison is partial. Enter the acquisition date for a genuinely new holding to confirm a zero opening value.
 
+### Spending review acceptance criteria
+
+1. Expenses → Spending review shows **Category waterfall** immediately after the period totals in both YTD and TTM, ahead of Monthly spending and the Category drivers table. Its heading is visible on opening the review at 320 × 850 px.
+2. When both periods have different category totals, the waterfall ranks the three largest absolute changes, groups remaining changes in Others, and ends at the net change. Shares use absolute category movements before offsets and add up to 100% before rounding.
+3. With records in one period, the chart shows that period’s spending and names the missing period. If both periods have identical category totals, the chart shows selected-period spending. Empty and masked views show explicit status messages.
+4. **Total spending** includes your personal and unbudgeted expenses plus all shared-pocket expenses. A shared expense you logged appears once. Another account’s private expenses are excluded. The same scope applies to the chart, totals, and downloaded Excel review.
+5. At 320 px and 390 px, review table amounts use compact K, M, and B notation and fit on one line. Desktop tables show exact amounts.
+
+Run `npm test` for calculation checks. Install Chromium with `npx playwright install chromium`, then run `npm run test:browser` for the acceptance tests. An existing Chromium binary can be selected with `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
+
 ## Forwarded Gmail alerts
 
 Each signed-in account can create and revoke its own relays in **Suggestions → Email relays**. To route alerts to Joshua, create the relay while signed in as Joshua. To route alerts to Marianna, create it while signed in as Marianna. Start a separate Apps Script project for each inbox and label mapping.

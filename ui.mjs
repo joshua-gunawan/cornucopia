@@ -437,17 +437,23 @@ function client(installNumbers,createComponents,theme){
     return '<div class="review-key"><span><i class="review-current"></i>Selected period</span><span><i class="review-prior"></i>Prior period</span></div>'+
       '<svg class="review-plot" viewBox="0 0 520 117" aria-hidden="true"><path d="M20 '+y(0)+'H500"/>'+bars+'</svg>';
   }
-  function categoryWaterfall(steps,comparable){
+  function categoryWaterfall(review){
+    const {waterfall:steps,waterfallBasis:basis,comparable,current,prior}=review;
     if(amountsHidden)return '<p class="muted">Amounts are hidden.</p>';
-    if(!comparable)return '<p class="muted">Record spending in both periods to compare category changes.</p>';
-    if(!steps?.length)return '<p class="muted">Category spending was the same in both periods.</p>';
+    if(!steps?.length)return '<p class="muted">'+
+      (current.recorded||prior.recorded?'Category totals are zero in this view.':'Record an expense to see the category waterfall.')+'</p>';
+    const comparing=basis==='change';
+    const note=comparing?'Percentages show each group’s share of total movement before increases and decreases offset.':
+      (comparable?'Category totals match in both periods. Showing selected-period spending.':
+        basis==='current'?'No prior-period records. Showing selected-period spending.':'No selected-period records. Showing prior-period spending.')+
+      ' Percentages use absolute amounts.';
     let running=0;
     const rows=steps.map(step=>{
       const start=running;
       running+=step.change;
       return {...step,start,end:running};
     });
-    rows.push({name:'Net change',change:running,start:0,end:running,total:true});
+    rows.push({name:comparing?'Net change':'Total spending',change:running,start:0,end:running,total:true});
     const minimum=Math.min(0,...rows.map(row=>row.end));
     const maximum=Math.max(0,...rows.map(row=>row.end));
     const position=value=>(value-minimum)/(maximum-minimum)*100;
@@ -458,21 +464,21 @@ function client(installNumbers,createComponents,theme){
         '%;--left:'+Math.min(from,to)+'%;--length:'+Math.abs(to-from)+'%';
       return '<li class="waterfall-step '+color+'"><span class="waterfall-name">'+safe(row.name)+'</span>'+
         '<span class="waterfall-track" aria-hidden="true" style="'+style+'"><i class="waterfall-zero"></i><i class="waterfall-bar"></i></span>'+
-        '<span class="waterfall-value">'+compactMoney(row.change,true)+
+        '<span class="waterfall-value">'+compactMoney(row.change,comparing)+
         (row.share===undefined?'':'<small>'+safe(row.share<.001?'<0.1%':percent(row.share))+'</small>')+'</span></li>';
     }).join('');
-    return '<figure class="category-waterfall"><figcaption>Percentages show each group’s share of total movement before increases and decreases offset.</figcaption>'+
-      '<ol aria-label="Category changes and their share of movement">'+items+'</ol></figure>';
+    return '<figure class="category-waterfall"><figcaption>'+safe(note)+'</figcaption>'+
+      '<ol aria-label="'+(comparing?'Category changes and their share of movement':'Recorded spending by category')+'">'+items+'</ol></figure>';
   }
   function spendingReviewPage(){
-    const controls=(cmd,active,choices,label)=>'<div class="sectionbuttons" role="group" aria-label="'+label+'">'+
+    const controls=(cmd,active,choices,label)=>'<div class="sectionbuttons review-picker" role="group" aria-label="'+label+'">'+
       choices.map(([id,name])=>expenseChip(cmd,id,name,active===id)).join('')+'</div>';
     const filters='<div class="review-toolbar">'+controls('review-window',reviewMode,[['ytd','Year to date'],['ttm','Trailing 12 months']],'Review window')+
-      controls('review-scope',reviewScope,[['mine','My spending'],['shared','Shared spending']],'Review scope')+'</div>';
+      controls('review-scope',reviewScope,[['mine','My spending'],['shared','Shared spending'],['total','Total spending']],'Review scope')+'</div>';
     const header='<div class="topline"><h2>Spending review</h2>'+btn('spending-review','Back to transactions','smallbtn')+'</div>'+filters;
     if(reviewError)return card(header+'<p class="msg" role="alert">'+safe(reviewError)+' '+btn('review-retry','Retry','smallbtn')+'</p>');
     if(!reviewData)return card(header+'<p class="muted" role="status">Loading spending review…</p>');
-    const {current,prior,comparable,categories,waterfall}=reviewData;
+    const {current,prior,comparable,categories}=reviewData;
     const range=side=>fullDate(side.months[0].start)+' – '+fullDate(side.months.at(-1).end);
     const currentMoney=current.recorded?compactMoney(current.amount):'—', priorMoney=prior.recorded?compactMoney(prior.amount):'—';
     const difference=current.amount-prior.amount, percentage=comparable&&prior.amount>0?difference/prior.amount:null;
@@ -494,12 +500,16 @@ function client(installNumbers,createComponents,theme){
       '<dl><dt>Prior period</dt><dd>'+priorMoney+'</dd><dd class="muted">'+safe(range(prior))+'</dd></dl>'+
       '<dl class="calculation-row"><dt>Recorded change '+calculationInfo('review-calculation','Recorded change',
         'Selected spending minus prior spending. Refunds reduce spending. Percent change uses prior spending when it is positive.')+
-      '</dt><dd>'+delta+'</dd></dl></div>'+coverageNote+
+      '</dt><dd>'+delta+'</dd></dl></div>'+
+      (reviewScope==='total'?'<p class="bartext">Your expenses and all shared-pocket expenses, counted once.</p>':'')+
+      coverageNote)+
+      card(top('Category waterfall')+categoryWaterfall(reviewData))+
+      card(top('Monthly spending','<a class="smallbtn" href="'+safe(reviewUrl(true))+'">Download Excel review</a>')+
       (current.recorded||prior.recorded?reviewPlot(reviewData):'<p class="muted">Add expenses to see the monthly trend.</p>')+
       '<details class="assetitem"><summary>Monthly values</summary><table class="review-table" aria-label="Monthly spending">'+
       '<thead><tr><th scope="col">Period ending</th><th scope="col">Selected</th><th scope="col">Prior</th></tr></thead><tbody>'+
-      rows+'</tbody></table></details><a class="smallbtn" href="'+safe(reviewUrl(true))+'">Download Excel review</a>')+
-      (drivers?card(top('Category drivers')+categoryWaterfall(waterfall,comparable)+'<table class="review-table" aria-label="Category drivers">'+
+      rows+'</tbody></table></details>')+
+      (drivers?card(top('Category drivers')+'<table class="review-table" aria-label="Category drivers">'+
         '<thead><tr><th scope="col">Category</th><th scope="col">Selected</th><th scope="col">Prior</th><th scope="col">Change</th></tr></thead>'+
         '<tbody>'+drivers+'</tbody></table>'):'')+'</div>';
   }

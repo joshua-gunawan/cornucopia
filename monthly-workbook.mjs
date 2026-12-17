@@ -229,7 +229,7 @@ export async function writeSpendingReviewWorkbook(report, mode, scope){
   const note = month => !month.count?'No records':month.imported?'Includes imports':'Recorded';
   const comparisonHeader = ['Metric','Selected (IDR)','Prior (IDR)','Change (IDR)','Change (%)'];
   write([mode==='ytd'?'Year-to-date spending review':'Trailing 12 months spending review'],'title');
-  write(['Scope',scope==='shared'?'Shared spending':'My spending']);
+  write(['Scope',({shared:'Shared spending',mine:'My spending',total:'Total spending'})[scope]]);
   write(['Selected period',range(current),coverage(current)]);
   write(['Prior period',range(prior),coverage(prior)]);
   write(comparisonHeader,'header');

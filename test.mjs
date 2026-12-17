@@ -52,7 +52,20 @@ test('category waterfall ranks absolute changes and retains offsetting changes i
  ]);
  assert.equal(waterfall[3].share,100/1100);
  assert.ok(Math.abs(waterfall.reduce((sum,step)=>sum+step.share,0)-1)<Number.EPSILON);
- assert.deepEqual(spendingReview(periods,expenses.filter(row=>row.day.startsWith('2025'))).waterfall,[]);
+ const currentOnly=spendingReview(periods,expenses.filter(row=>row.day.startsWith('2025')));
+ assert.equal(currentOnly.waterfallBasis,'current');
+ assert.equal(currentOnly.waterfall.reduce((sum,row)=>sum+row.change,0),550);
+ const priorOnly=spendingReview(periods,expenses.filter(row=>row.day.startsWith('2024')));
+ assert.equal(priorOnly.waterfallBasis,'prior');
+ assert.equal(priorOnly.waterfall.reduce((sum,row)=>sum+row.change,0),550);
+ const identical=spendingReview(periods,[
+  {id:'now',category:'Food',day:'2025-02-01',amount:123},
+  {id:'then',category:'Food',day:'2024-02-01',amount:123}
+ ]);
+ assert.equal(identical.comparable,true);
+ assert.equal(identical.waterfallBasis,'current');
+ assert.deepEqual(identical.waterfall,[{name:'Food',change:123,share:1}]);
+ assert.deepEqual(spendingReview(periods,[]).waterfall,[]);
 });
 
 test('monthly assets uses dated values and reports partial coverage without assuming a zero opening',()=>{

@@ -6,8 +6,9 @@ function client(installNumbers,createComponents,theme){
   const icons={calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M7 3v4 M17 3v4 M3 10h18',previous:'m15 6-6 6 6 6',next:'m9 6 6 6-6 6',eye:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',eyeOff:'M3 3l18 18 M9 6.4A12 12 0 0 1 12 6c6.4 0 10 6 10 6a16 16 0 0 1-3 3.4 M6.1 7.9A17 17 0 0 0 2 12s3.6 6 10 6a11 11 0 0 0 4.1-.8',home:'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',budgets:'M3 7h18v13H3z M4 7V5l13-2v4 M16 12h5v4h-5z',expenses:'M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2z M8 9h8 M8 13h6',assets:'M3 19h18 M5 15l5-6 4 3 6-8 M15 4h5v5',inbox:'M3 13l3-8h12l3 8v6H3z M3 13h5l2 3h4l2-3h5',user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2',shared:'M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M3 19a7 7 0 0 1 14 0 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5',plus:'M12 5v14 M5 12h14',edit:'M4 16l-1 5 5-1 13-13-4-4z M14 6l4 4',close:'M6 6l12 12 M18 6L6 18',light:'M12 4V2m0 20v-2M4 12H2m20 0h-2M6 6 4.5 4.5m15 15L18 18M6 18l-1.5 1.5m15-15L18 6M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',dark:'M20.8 15a8.7 8.7 0 0 1-11.9-11.9A9 9 0 1 0 20.8 15z',system:'M3 5h18v12H3z M8 21h8m-4-4v4',up:'m6 15 6-6 6 6',down:'m6 9 6 6 6-6',food:'M4 3v7a3 3 0 0 0 6 0V3 M7 3v18 M20 3c-4 0-6 5-6 9h6m0-9v18',transit:'M5 17V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v9H5m0-6h14M7 17v2m10-2v2M8 14h1m6 0h1',utility:'m13 2-8 12h6l-1 8 9-12h-6l1-8',gift:'M3 9h18v4H3z M5 13v8h14v-8M12 9v12m0-12c-5 0-7-2-6-4s4-1 6 4c2-5 5-6 6-4s-1 4-6 4',fashion:'m8 4-5 3 2 5 3-1v9h8v-9l3 1 2-5-5-3a4 4 0 0 1-8 0',leaf:'M5 19C2 9 10 3 21 3c0 12-6 18-14 16 M4 21l12-12'};
   const icon=(key)=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[key]+'"/></svg>';
   const tabs={home:'Overview',budgets:'Budgets',expenses:'Expenses',assets:'Assets',inbox:'Suggestions'};
+  const tabFromHash=()=>Object.hasOwn(tabs,location.hash.slice(1))?location.hash.slice(1):'home';
   const root=document.querySelector('#app'), dialog=document.querySelector('dialog');
-  let data, loadError='', signInRequired=false, tab=location.hash.slice(1) in tabs?location.hash.slice(1):'home',scope='All',category='',loaded=0;
+  let data, loadError='', signInRequired=false, tab=tabFromHash(),scope='All',category='',loaded=0;
   let selected=new URLSearchParams(location.search).get('cycle')||'';
   let chartDays={},activeScrub=null;
   if(!/^\d{4}-\d{2}-01$/.test(selected))selected='';
@@ -41,6 +42,9 @@ function client(installNumbers,createComponents,theme){
   const iconAction=(action,key,label,id)=>btn(action,icon(key)+'<span class="sr">'+safe(label)+'</span>','iconbtn row-action',id);
   const sum=(arr,fn)=>arr.reduce((v,r)=>v+Number(fn(r)||0),0);
   const getBudget=id=>id===null?{name:'Unbudgeted',scope:'personal'}:data.budgets.find(b=>String(b.id)===String(id));
+  const activePockets=()=>data.budgets.filter(b=>!b.archived_at);
+  const dailyPocket=pockets=>pockets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||
+    pockets.find(b=>b.name.toLowerCase()==='daily expense');
   const spent=id=>sum(data.expenses.filter(x=>String(x.budget_id)===String(id)),x=>x.amount);
   const available=b=>Number(b.limit_idr)+Number(b.opening||0)+Number(b.adjustment||0);
   const balance=b=>available(b)-spent(b.id);
@@ -58,9 +62,10 @@ function client(installNumbers,createComponents,theme){
     const bar=ProgressBar(usage,'Budget used');
     const actions=(b.allocation_note?'<p class="bartext allocation-note">'+safe(b.allocation_note)+'</p>':'')+
       '<div class="sectionbuttons">'+iconAction('budget','edit','Edit pocket',b.id)+
-      btn('allocation-note',b.allocation_note?'Edit allocation note':'Add allocation note','smallbtn',b.id)+match+'</div>';
+      btn('allocation-note',b.allocation_note?'Edit allocation note':'Add allocation note','smallbtn',b.id)+match+
+      btn('archive-pocket','Delete pocket','smallbtn danger-action',b.id)+'</div>';
     parts.push(b.rollover?'Rolls over':'Resets each month');
-    return '<details class="pocket-row'+(remaining<0?' warn':'')+'"><summary><span>'+safe(b.name)+(remaining<0&&!amountsHidden?' <small class="budget-over">Over budget</small>':'')+'</span><b>'+fmt(remaining)+'</b></summary>'+
+    return '<details data-disclosure="pocket:'+safe(b.id)+'" class="pocket-row'+(remaining<0?' warn':'')+'"><summary><span>'+safe(b.name)+(remaining<0&&!amountsHidden?' <small class="budget-over">Over budget</small>':'')+'</span><b>'+fmt(remaining)+'</b></summary>'+
       bar+'<p class="bartext">'+parts.join(' · ')+'</p>'+actions+'</details>';
   }
   function pocketList(pockets,reordering){
@@ -79,12 +84,15 @@ function client(installNumbers,createComponents,theme){
       '</span><span class="sr">Edit expense</span>','recent-entry',x.id):'<div class="recent-entry">'+copy+'</div>')+
       '<strong class="money">'+fmt(x.amount)+'</strong>','overview-expense expense-row');
   }
-  function expenseGroups(entries,relativeDays=false){
+  function expenseGroups(entries,relativeDays=false,dayLimit=Infinity){
     const {today}=data.cycle;
     const yesterday=addDays(today,-1);
     const groups=new Map();
     for(const expense of entries){
-      if(!groups.has(expense.day))groups.set(expense.day,[]);
+      if(!groups.has(expense.day)){
+        if(groups.size>=dayLimit)break;
+        groups.set(expense.day,[]);
+      }
       groups.get(expense.day).push(expense);
     }
     return [...groups].map(([day,expenses])=>{
@@ -95,14 +103,15 @@ function client(installNumbers,createComponents,theme){
   }
   function recentExpenses(){
     const latest=data.expenses.slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,4);
-    return '<section class="card recent-card">'+top('Recent expenses',btn('expenses','View all','smallbtn'))+
+    return '<section class="card recent-card">'+top('Recent expenses',btn('expenses','View all','smallbtn','all'))+
       (expenseGroups(latest,true)||empty('Expenses recorded this cycle will appear here.'))+'</section>';
   }
   function home(){
-    const daily=data.budgets.find(b=>b.name.toLowerCase()==='daily expense'&&b.scope==='personal')||
-      data.budgets.find(b=>b.name.toLowerCase()==='daily expense');
+    const activeDaily=dailyPocket(activePockets());
+    const historicDaily=dailyPocket(data.budgets);
     const {start,end,today,asOf}=data.cycle;
     const closed=end<today;
+    const daily=activeDaily||(closed?historicDaily:null);
     const days=Math.max(1,Math.round((Date.parse(end)-Date.parse(start>today?start:asOf))/86400000)+1);
     const remaining=daily?balance(daily):0;
     const amount=daily?fmt(closed?remaining:Math.max(0,Math.floor(remaining/days))):'—';
@@ -113,7 +122,7 @@ function client(installNumbers,createComponents,theme){
     if(daily&&remaining<0) support=fmt(Math.abs(remaining))+' over the Daily Expense budget'+(closed?' at cycle end.':' · '+daysLeft);
     const allowance='<section class="card overview-allowance"><h2>'+(closed?'Closing Daily Expense balance':'Daily spend allowance')+
       '</h2><p class="allowance-amount money">'+amount+'</p><p class="allowance-detail">'+support+'</p></section>';
-    return '<div class="overview-layout"><div class="overview-charts">'+allowance+dailySpendingChart(daily)+'</div>'+
+    return '<div class="overview-layout"><div class="overview-charts">'+allowance+dailySpendingChart(activeDaily||historicDaily)+'</div>'+
       recentExpenses()+'</div>';
   }
   const dayMs=86400000;
@@ -280,17 +289,18 @@ function client(installNumbers,createComponents,theme){
   }
   const personalIncome=()=>sum(data.incomes.filter(e=>e.mine&&e.scope==='personal'),e=>e.amount);
   function incomePanel(){
-    const remaining=personalIncome()-sum(data.budgets,b=>b.my_allocation);
+    const allocated=sum(data.budgets,b=>b.my_allocation);
+    const remaining=personalIncome()-allocated;
     const state=remaining<0?'Overallocated':'Unallocated';
-    const canCopy=data.cycle.start>=data.cycle.current&&data.previousBudgets.some(b=>b.my_allocation>0);
+    const canCopy=data.cycle.start>=data.cycle.current&&data.previousBudgets.some(b=>!b.archived_at&&b.my_allocation>0);
     const entries=data.incomes.map(e=>'<li class="income-entry"><span>'+
       safe([e.scope==='shared'?'Previous shared income':'',e.income_type,e.name].filter(Boolean).join(' · '))+'</span>'+
       '<div class="income-entry-actions"><strong class="money">'+fmt(e.amount)+'</strong>'+
       (e.mine?iconAction('edit-income','edit','Edit income',e.id):'')+'</div></li>').join('');
     return '<div class="incomeplan"><div><strong>Personal income '+fmt(personalIncome())+'</strong><p>Allocated '+
-     fmt(sum(data.budgets,b=>b.my_allocation))+' · '+state+' '+fmt(Math.abs(remaining))+'</p></div>'+
+     fmt(allocated)+' · '+state+' '+fmt(Math.abs(remaining))+'</p></div>'+
      (entries?'<ul class="income-entries" role="list">'+entries+'</ul>':'')+
-     '<div class="sectionbuttons">'+btn('income','Add income')+btn('allocate','Allocate income')+
+     '<div class="sectionbuttons">'+btn('income','Add income')+(activePockets().length?btn('allocate','Allocate income'):'')+
        (canCopy?btn('copy','Copy previous month'):'')+'</div></div>';
   }
   const allocationTypes=[['needs','Needs'],['wants','Wants'],['savings','Savings'],['unassigned','Unassigned']];
@@ -317,23 +327,32 @@ function client(installNumbers,createComponents,theme){
       if(g.type==='unassigned'&&!g.amount)return '';
       const summary='<span class="allocation-name"><i class="allocation-dot '+g.type+'" aria-hidden="true"></i>'+g.label+'</span>'+
         '<strong class="money">'+fmt(g.amount)+'</strong><span>'+rounded[index]+'%</span>';
-      const breakdown=g.pockets.map(b=>'<li><span>'+safe(b.name)+'</span><strong class="money">'+fmt(b.my_allocation)+'</strong></li>').join('');
-      return '<div class="allocation-entry-row"><details id="allocation-'+g.type+'"><summary>'+summary+'</summary>'+
+      const breakdown=g.pockets.map(b=>'<li><span>'+safe(b.name)+(b.archived_at?' · Deleted':'')+'</span><strong class="money">'+fmt(b.my_allocation)+'</strong></li>').join('');
+      return '<div class="allocation-entry-row"><details id="allocation-'+g.type+'" data-disclosure="allocation-'+g.type+'"><summary>'+summary+'</summary>'+
         (breakdown?'<ul>'+breakdown+'</ul>':'<p class="muted">No allocated pockets.</p>')+'</details>'+
-        (g.type==='unassigned'?btn('allocation-types','Set types','smallbtn'):'')+'</div>';
+        (g.type==='unassigned'&&activePockets().some(b=>b.type==='unassigned')?btn('allocation-types','Set types','smallbtn'):'')+'</div>';
     }).join('');
     return card(heading+'<div class="allocation-bar" role="group" aria-label="Allocation breakdown">'+bar+
       '<i class="allocation-tick" aria-hidden="true"></i><i class="allocation-tick" aria-hidden="true"></i></div>'+
       '<div class="allocation-rows">'+items+'</div><p class="muted allocation-note">50/30/20 is a common guide, not a rule.</p>','allocation-card');
   }
   let reorderScope='', dragPocket, savingOrder=false;
+  function deletedPockets(){
+    const deleted=data.budgets.filter(b=>b.archived_at);
+    if(!deleted.length)return '';
+    const rows=deleted.map(b=>ListRow('<div><strong>'+safe(b.name)+'</strong><small>'+
+      (b.scope==='shared'?'Shared':'Personal')+'</small></div>'+btn('restore-pocket','Restore<span class="sr"> '+safe(b.name)+'</span>',
+      'smallbtn visibility-action',b.id),'deleted-pocket')).join('');
+    return card('<details class="manage-visibility" data-disclosure="deleted-pockets"><summary>Deleted pockets <span>'+deleted.length+'</span></summary>'+
+      rows+'<div class="msg" role="alert"></div></details>','deleted-pockets');
+  }
   function budgets(){
     const sections=data?['personal','shared'].map(scope=>{
-      const pockets=data.budgets.filter(b=>b.scope===scope);
+      const pockets=activePockets().filter(b=>b.scope===scope);
       const title=scope==='personal'?'Personal pockets':'Shared pockets';
       const reordering=reorderScope===scope;
       const controls='<div class="sectionbuttons">'+btn('budget','Add '+scope+' pocket','smallbtn',scope)+
-        (pockets.length>1?btn('reorder',reordering?'Done':'Reorder','smallbtn',scope):'')+'</div>';
+        (pockets.length>1||reordering?btn('reorder',reordering?'Done':'Reorder','smallbtn',scope):'')+'</div>';
       return card(top(title,controls)+(pockets.length?
         (reordering?'<p class="muted">Drag the handle or use the up and down buttons.</p><output class="msg" role="status"></output>':'')+
         pocketList(pockets,reordering):empty('No '+scope+' pockets yet.')));
@@ -342,7 +361,7 @@ function client(installNumbers,createComponents,theme){
     const income=data?incomePanel():'<p class="muted">Loading income…</p>';
     return '<div class="budget-layout"><aside class="stack budget-rail">'+
       card(top('Income',incomeTools)+income)+allocationInsight()+
-      '</aside><div class="stack pocket-grid">'+sections+'</div></div>';
+      '</aside><div class="stack pocket-grid">'+sections+(data?deletedPockets():'')+'</div></div>';
   }
   function pocketOrderRow(b,index,pockets){
     const disabled=direction=>direction?' disabled':'';
@@ -354,7 +373,7 @@ function client(installNumbers,createComponents,theme){
   async function movePocket(id,targetIndex,focusCommand){
     if(savingOrder||!data)return;
     const scope=getBudget(id)?.scope;
-    const pockets=data.budgets.filter(b=>b.scope===scope).map(b=>b.id);
+    const pockets=activePockets().filter(b=>b.scope===scope).map(b=>b.id);
     const index=pockets.indexOf(id);
     if(index<0||targetIndex<0||targetIndex>=pockets.length||index===targetIndex)return;
     pockets.splice(index,1);
@@ -394,12 +413,13 @@ function client(installNumbers,createComponents,theme){
     const target=pocketUnderPointer(event);
     dragPocket=null;
     root.querySelector('.drop-target')?.classList.remove('drop-target');
-    if(target)movePocket(id,data.budgets.filter(b=>b.scope===getBudget(id)?.scope).findIndex(b=>b.id===target.dataset.pocket));
+    if(target)movePocket(id,activePockets().filter(b=>b.scope===getBudget(id)?.scope).findIndex(b=>b.id===target.dataset.pocket));
   });
   root.addEventListener('pointercancel',()=>{dragPocket=null;root.querySelector('.drop-target')?.classList.remove('drop-target')});
   const inExpenseScope=x=>scope==='All'||getBudget(x.budget_id)?.scope===scope.toLowerCase();
   const percent=value=>value.toLocaleString('en-GB',{style:'percent',maximumFractionDigits:1});
   let reviewOpen=false,reviewMode='ytd',reviewScope='mine',reviewData=null,reviewError='',reviewRequest=0;
+  let showAllTransactions=false;
   function reviewUrl(download=false){
     const params=new URLSearchParams(query());
     params.set('window',reviewMode);params.set('scope',reviewScope);
@@ -506,7 +526,7 @@ function client(installNumbers,createComponents,theme){
       card(top('Category waterfall')+categoryWaterfall(reviewData))+
       card(top('Monthly spending','<a class="smallbtn" href="'+safe(reviewUrl(true))+'">Download Excel review</a>')+
       (current.recorded||prior.recorded?reviewPlot(reviewData):'<p class="muted">Add expenses to see the monthly trend.</p>')+
-      '<details class="assetitem"><summary>Monthly values</summary><table class="review-table" aria-label="Monthly spending">'+
+      '<details class="assetitem" data-disclosure="review-monthly-values"><summary>Monthly values</summary><table class="review-table" aria-label="Monthly spending">'+
       '<thead><tr><th scope="col">Period ending</th><th scope="col">Selected</th><th scope="col">Prior</th></tr></thead><tbody>'+
       rows+'</tbody></table></details>')+
       (drivers?card(top('Category drivers')+'<table class="review-table" aria-label="Category drivers">'+
@@ -581,16 +601,22 @@ function client(installNumbers,createComponents,theme){
     const filtered=rows.filter(x=>!category||x.category===category).sort((a,b)=>b.day.localeCompare(a.day));
     const chips=categories.length?'<div class="chip-strip transaction-filters" role="group" aria-label="Transaction category">'+
       expenseChip('category','','All categories',!category)+categories.map(name=>expenseChip('category',name,name,category===name)).join('')+'</div>':'';
+    const more=new Set(filtered.map(x=>x.day)).size>2;
+    const toggle=more?'<button type="button" class="smallbtn transaction-toggle" data-cmd="toggle-transactions" aria-expanded="'+
+      showAllTransactions+'" aria-controls="expense-transactions">'+(showAllTransactions?'Show last 2 days':'View all')+'</button>':'';
+    const transactions=card(top('Transactions','<div class="sectionbuttons transaction-exports">'+btn('export-expenses','Export CSV','smallbtn')+
+      btn('monthly-report','Export Excel','smallbtn')+'</div>')+
+      (chips||toggle?'<div class="transaction-tools">'+chips+toggle+'</div>':'')+
+      '<div id="expense-transactions">'+(expenseGroups(filtered,false,showAllTransactions?Infinity:2)||empty('No transactions in this view.'))+'</div>',
+      'transactions-card');
     const breakdown=elapsed?expenseBreakdown(current,prior,compareThrough):empty('This cycle hasn’t started.');
     return '<div class="expense-toolbar"><div class="chip-strip filters" role="group" aria-label="Expense scope">'+
       ['All','Personal','Shared'].map(s=>expenseChip('scope',s,s,scope===s)).join('')+'</div>'+
       btn('spending-review','Spending review','smallbtn')+'</div>'+
+      '<div class="stack">'+transactions+
       card('<dl class="expense-summary"><div><dt>Confirmed spending</dt><dd class="money">'+fmt(sum(rows,x=>x.amount))+
         '</dd></div><div><dt>Transactions</dt><dd class="money">'+rows.length+'</dd></div></dl>','expense-summary-card')+
-      '<div class="workspace-split expense-workspace">'+card(top('Spending by category')+breakdown,'category-card')+
-      card(top('Transactions','<div class="sectionbuttons transaction-exports">'+btn('export-expenses','Export CSV','smallbtn')+
-        btn('monthly-report','Export Excel','smallbtn')+'</div>')+chips+
-        (expenseGroups(filtered)||empty('No transactions in this view.')),'transactions-card')+'</div>';
+      card(top('Spending by category')+breakdown,'category-card')+'</div>';
   }
   const value=x=>Number(x.quantity)*Number(x.price)*Number(x.fx);
   const key=x=>JSON.stringify([x.name,x.platform]);
@@ -658,7 +684,7 @@ function client(installNumbers,createComponents,theme){
       months.map(m=>'<option value="'+m.day+'"'+(m.day===active.day?' selected':'')+'>'+dateLabel(m.day)+'</option>').join('')+'</select></label></div>'+
       '<dl class="trend-values">'+fields.map(([label,key,style])=>trendValue(label,measure(active,key),style)).join('')+'</dl>'+
       (active.carried?'<p class="bartext">'+active.carried+' '+(active.carried===1?'valuation carried':'valuations carried')+' forward.</p>':'')+
-      '<details class="assetitem"><summary>All monthly values</summary><table class="month-values trend-table"><thead><tr><th scope="col">Date</th>'+
+      '<details class="assetitem" data-disclosure="asset-monthly-values"><summary>All monthly values</summary><table class="month-values trend-table"><thead><tr><th scope="col">Date</th>'+
       fields.map(([label])=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+table+'</tbody></table></details>';
   }
   const assetGroups=[
@@ -690,23 +716,27 @@ function client(installNumbers,createComponents,theme){
       (movement.delta===null?'':'<dl class="summary-lines"><div><dt>Opening · '+safe(pretty(movement.openingDate))+'</dt><dd>'+
         compactMoney(movement.opening)+'</dd></div><div><dt>Closing · '+safe(pretty(movement.closingDate))+'</dt><dd>'+
         compactMoney(movement.closing)+'</dd></div></dl>')+
-      (valuationRows?'<details class="assetitem" data-valuation-dates><summary>View valuation dates</summary>'+
+      (valuationRows?'<details class="assetitem" data-disclosure="valuation-dates"><summary>View valuation dates</summary>'+
         '<p class="muted">Cutoffs '+safe(fullDate(movement.openingDate)+' and '+fullDate(movement.closingDate))+
         '. Partial totals use holdings with a comparable opening value.</p>'+valuationRows+'</details>':''));
   }
   function assets(){
     const rows=data.assets,day=data.cycle.asOf,latest=[...snapshots(rows,day).values()];
+    const visible=latest.filter(x=>!x.hidden);
+    const hidden=latest.filter(x=>x.hidden);
     function holding(x){
       const history=rows.filter(a=>key(a)===key(x)).sort((a,b)=>b.day.localeCompare(a.day));
       const schedule=x.dep_end?'<p class="bartext">Straight-line depreciation to '+fmt(x.residual)+' on '+safe(x.dep_end)+'</p>':'';
-      return '<details class="holding"><summary><span class="holding-name"><strong>'+safe(x.name)+'</strong><small>'+
+      return '<details class="holding" data-disclosure="holding:'+safe(key(x))+'"><summary><span class="holding-name"><strong>'+safe(x.name)+'</strong><small>'+
         safe(x.platform)+'</small></span><strong>'+compactMoney(valueOn(x,day))+'</strong></summary>'+
         '<div class="holding-details"><p class="bartext">'+safe([x.kind,x.classification,x.currency].join(' · '))+'</p>'+
         schedule+history.map(a=>'<div class="row holding-valuation"><span>'+safe(a.day)+'</span><strong>'+
-        compactMoney(value(a))+'</strong></div>').join('')+btn('valuation','Record valuation','smallbtn',x.id)+'</div></details>';
+        compactMoney(value(a))+'</strong></div>').join('')+'<div class="sectionbuttons">'+btn('valuation','Record valuation','smallbtn',x.id)+
+        btn(x.hidden?'unhide-holding':'hide-holding',x.hidden?'Unhide holding':'Hide holding','smallbtn visibility-action',x.id)+
+        '</div></div></details>';
     }
     const grouped=assetGroups.map(([label,kinds])=>{
-      const items=latest.filter(x=>kinds.includes(x.kind)||(label==='Other balances'&&!assetGroups.some(g=>g[1].includes(x.kind))));
+      const items=visible.filter(x=>kinds.includes(x.kind)||(label==='Other balances'&&!assetGroups.some(g=>g[1].includes(x.kind))));
       return items.length?'<section class="holding-group"><h3>'+label+'</h3>'+items.map(holding).join('')+'</section>':'';
     }).join('');
     const summary=['current','non-current'].map(classification=>{
@@ -715,9 +745,12 @@ function client(installNumbers,createComponents,theme){
       return card('<h2>'+label+'</h2><p class="big">'+compactMoney(total)+'</p>');
     }).join('');
     const snapshot=data.cycle.start<=data.cycle.today?'<div class="sectionbuttons page-tools">'+btn('snapshot','Record snapshot','btn')+'</div>':'';
+    const hiddenList=hidden.length?'<details class="manage-visibility" data-disclosure="hidden-holdings"><summary>Hidden holdings <span>'+
+      hidden.length+'</span></summary><p class="muted">Included in asset totals.</p>'+hidden.map(holding).join('')+'</details>':'';
     const holdings=card(top('Holdings','<div class="sectionbuttons holding-actions">'+btn('import-assets','Import CSV','smallbtn')+
       btn('export-assets','Export CSV','smallbtn')+btn('asset','Add holding','smallbtn')+'</div>')+
-      (grouped||empty('Add a holding and platform to start your snapshots.')));
+      (grouped||empty(hidden.length?'All holdings are hidden.':'Add a holding and platform to start your snapshots.'))+hiddenList+
+      '<div class="msg" role="alert"></div>','holdings-card');
     return snapshot+'<div class="stats asset-totals">'+summary+'</div><div class="workspace-split">'+holdings+
       '<aside class="stack">'+monthlyAssetSummary()+card(top('Trailing 12 months')+assetChart(rows,data.assetTrendEnd||day))+'</aside></div>';
   }
@@ -790,25 +823,30 @@ function client(installNumbers,createComponents,theme){
     dialog.showModal();
   }
   function switchMonth(next){
-   selected=next;category='';selectedAssetMonth='';activeScrub=null;data=null;loadError='';signInRequired=false;
+   selected=next;category='';showAllTransactions=false;selectedAssetMonth='';activeScrub=null;data=null;loadError='';signInRequired=false;
    history.replaceState(null,'',location.pathname+query()+location.hash);draw();refresh();
    if(tab==='expenses'&&reviewOpen)loadSpendingReview();
   }
   function accountMenu(mobile=false){
     const label=mobile?icon('user'):icon('user')+'<span>Account</span>'+icon('up');
-    return '<details class="account-menu '+(mobile?'profile-mobile':'profile-desktop')+'"><summary aria-label="Account">'+label+
+    const panel=mobile?'profile-mobile':'profile-desktop';
+    return '<details class="account-menu '+panel+'" data-disclosure="'+panel+'"><summary aria-label="Account">'+label+
       '</summary><div class="profile-menu"><strong>'+safe(data?.me?.name||'Personal workspace')+'</strong>'+
       SegmentedControl('Theme',[['light','Light'],['dark','Dark'],['system','System']],theme.choice)+
       '<form method="post" action="/auth/logout"><button class="smallbtn">Sign out</button></form></div></details>';
   }
+  const disclosure=key=>root.querySelector('details[data-disclosure="'+CSS.escape(key)+'"]');
   function draw(){
     const categoryScroll=root.querySelector('.transaction-filters')?.scrollLeft;
-    const focusedScrub=document.activeElement?.dataset.scrub;
+    const openDetails=new Set([...root.querySelectorAll('details[data-disclosure][open]')].map(item=>item.dataset.disclosure));
+    const openCalculation=root.querySelector('[data-calculation][aria-expanded="true"]')?.getAttribute('aria-describedby');
+    const focused=root.contains(document.activeElement)?document.activeElement:null;
+    const focusDisclosure=focused?.closest('details[data-disclosure]')?.dataset.disclosure;
+    const focusRegion=['.sidebar','.bottom-nav','.dashboard-header'].find(selector=>focused?.closest(selector));
+    const focusAttrs=['data-cmd','data-id','data-scrub','data-asset-month','data-allocation-type','data-theme-choice','aria-describedby'];
+    const focusSelector=focused?.matches('summary')?':scope > summary':focusAttrs.filter(name=>focused?.hasAttribute(name))
+      .map(name=>'['+name+'="'+CSS.escape(focused.getAttribute(name))+'"]').join('');
     const scrub=activeScrub;
-    const reviewFocus=document.activeElement?.matches('[data-cmd="review-window"],[data-cmd="review-scope"]')?document.activeElement.dataset:null;
-    const valuationDatesOpen=root.querySelector('[data-valuation-dates]')?.open;
-    const openAccount=root.querySelector('.account-menu[open]')?.classList.contains('profile-mobile')?'profile-mobile':
-      root.querySelector('.account-menu[open]')?'profile-desktop':'';
     chartDays={};
     const description=data?pretty(data.cycle.start)+' – '+pretty(data.cycle.end)+' '+data.cycle.end.slice(0,4):'';
     const canLog=Boolean(data&&data.cycle.start<=data.cycle.today);
@@ -828,26 +866,29 @@ function client(installNumbers,createComponents,theme){
       layout:tab==='home'?'overview-page':tab==='inbox'?'list-page':'workspace-page',
       body:warning+(data?({home,budgets,expenses,assets,inbox})[tab]():(loadError?'':tab==='budgets'?budgets():Skeleton()))
     });
-    if(openAccount)root.querySelector('.'+openAccount).open=true;
-    if(valuationDatesOpen&&root.querySelector('[data-valuation-dates]'))root.querySelector('[data-valuation-dates]').open=true;
-    if(reviewFocus)root.querySelector('[data-cmd="'+reviewFocus.cmd+'"][data-id="'+reviewFocus.id+'"]')?.focus({preventScroll:true});
+    for(const detail of root.querySelectorAll('details[data-disclosure]'))detail.open=openDetails.has(detail.dataset.disclosure);
+    if(openCalculation)root.querySelector('[data-calculation][aria-describedby="'+CSS.escape(openCalculation)+'"]')?.setAttribute('aria-expanded','true');
     const categoryStrip=root.querySelector('.transaction-filters');
     if(categoryStrip&&categoryScroll)categoryStrip.scrollLeft=categoryScroll;
-    const focusedControl=focusedScrub&&root.querySelector('[data-scrub="'+focusedScrub+'"]');
-    focusedControl?.focus({preventScroll:true});
+    const focusRoot=focusDisclosure?disclosure(focusDisclosure):focusRegion?root.querySelector(focusRegion):root;
+    if(focusSelector)focusRoot?.querySelector(focusSelector)?.focus({preventScroll:true});
     const activeControl=scrub&&root.querySelector('[data-scrub="'+scrub.kind+'"]');
     if(activeControl)showScrub(activeControl,Math.min(scrub.index,chartDays[scrub.kind].length-1));
-    else {
-      clearScrub(focusedControl);
-      activeScrub=null;
-    }
+    else if(scrub)activeScrub=null;
   }
-  async function refresh(){
+  let refreshInFlight=0,lastSnapshot='',pressingPage=false;
+  const idleForRefresh=()=>!document.hidden&&!dialog.open&&!dragPocket&&!savingOrder&&!pressingPage&&
+    !root.querySelector('input:focus,select:focus,textarea:focus,.visibility-action:disabled,.account-menu[open]');
+  async function refresh({background=false}={}){
+    if(background&&(refreshInFlight||!idleForRefresh()))return;
     const seq=++loaded;
+    refreshInFlight=seq;
+    const canApply=()=>seq===loaded&&(!background||idleForRefresh());
     try{
       const res=await fetch('/api/state'+query(),{cache:'no-store'});
-      if(seq!==loaded)return;
+      if(!canApply())return;
       if(res.status===401){
+        if(signInRequired)return;
         signInRequired=true;
         data=null;
         loadError='Please sign in to access your household.';
@@ -855,18 +896,21 @@ function client(installNumbers,createComponents,theme){
         return;
       }
       if(!res.ok)throw Error('Could not load your workspace ('+res.status+').');
-      const next=await res.json();
-      if(seq!==loaded)return;
-      data=next;
+      const snapshot=await res.text();
+      if(!canApply()||(data&&snapshot===lastSnapshot&&!loadError))return;
+      data=JSON.parse(snapshot);
+      lastSnapshot=snapshot;
       signInRequired=false;
       loadError='';
-      const focused=document.activeElement?.matches('.month-arrow')?document.activeElement.dataset.cmd:null;
+      const scroll=window.scrollY;
       draw();
-      if(focused)root.querySelector('[data-cmd="'+focused+'"]')?.focus({preventScroll:true});
+      if(window.scrollY!==scroll)window.scrollTo(0,scroll);
     }catch(e){
-      if(seq!==loaded||signInRequired)return;
+      if(!canApply()||signInRequired||(background&&data))return;
       loadError=e.message;
       draw();
+    }finally{
+      if(refreshInFlight===seq)refreshInFlight=0;
     }
   }
   const field=(name,label,type='text',val='',attrs='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+safe(val)+'" '+attrs+' required></label>';
@@ -883,6 +927,12 @@ function client(installNumbers,createComponents,theme){
     if(e.target.matches('.date-field input'))syncDateField(e.target);
   });
   const select=(name,label,options,val)=>'<label>'+label+'<select name="'+name+'" required>'+options.map(([k,v])=>'<option value="'+safe(k)+'" '+(String(k)===String(val)?'selected':'')+'>'+safe(v)+'</option>').join('')+'</select></label>';
+  async function saveChange(action,body){
+    const response=await fetch('/api/'+action+query(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(response.ok)return;
+    const result=await response.json().catch(()=>null);
+    throw Error(result?.error||'Save failed ('+response.status+').');
+  }
   function modal(title,fields,action,submit,extra={},sheet=false){
     dialog.classList.toggle('expense-sheet',sheet);
     const allocation=action==='allocate';
@@ -891,10 +941,46 @@ function client(installNumbers,createComponents,theme){
       (allocation?'<form class="fields allocation-form"><div class="fields allocation-inputs">'+fields+
         '</div><div class="allocation-footer"><output aria-live="polite"></output>'+submitButton+'</div></form>':
         '<form class="fields">'+fields+submitButton+'</form>'));
-    installNumbers(dialog);dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();const form=e.target,button=form.querySelector('[type=submit]');button.disabled=true;let body=Object.fromEntries(new FormData(form));for(const k of ['limit_idr','amount','total_value','fx','residual'])if(k in body)body[k]=numeric(body[k]);if(action==='allocate'){
-     body.allocations=[...form.querySelectorAll('[data-budget]')].map(input=>({id:input.dataset.budget,amount:numeric(input.value),note:input.closest('.allocation-entry').querySelector('[name=allocation_note]').value}));
-    }
-    Object.assign(body,typeof extra==='function'?extra(form):extra);form.dataset.requestId||=crypto.randomUUID();body.request_id=form.dataset.requestId;try{const r=await fetch('/api/'+action+query(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok){let msg='Save failed ('+r.status+').';try{msg=(await r.json()).error||msg}catch{}throw Error(msg)}dialog.close();await refresh();if(tab==='expenses'&&reviewOpen&&action==='expense')loadSpendingReview()}catch(err){form.querySelector('.msg').textContent=err.message;button.disabled=false}};if(!dialog.open)dialog.showModal()}
+    installNumbers(dialog);
+    const form=dialog.querySelector('form'),button=form.querySelector('[type=submit]');
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(button.disabled)return;
+      button.disabled=true;
+      try{
+        const body=Object.fromEntries(new FormData(form));
+        for(const name of ['limit_idr','amount','total_value','fx','residual'])if(name in body)body[name]=numeric(body[name]);
+        if(allocation)body.allocations=[...form.querySelectorAll('[data-budget]')].map(input=>({
+          id:input.dataset.budget,amount:numeric(input.value),note:input.closest('.allocation-entry').querySelector('[name=allocation_note]').value
+        }));
+        Object.assign(body,typeof extra==='function'?extra(form):extra);
+        form.dataset.requestId||=crypto.randomUUID();
+        body.request_id=form.dataset.requestId;
+        await saveChange(action,body);
+        if(form.isConnected&&dialog.open)dialog.close();
+        await refresh();
+        if(tab==='expenses'&&reviewOpen&&action==='expense')loadSpendingReview();
+      }catch(error){
+        form.querySelector('.msg').textContent=error.message;
+        button.disabled=false;
+      }
+    };
+    if(!dialog.open)dialog.showModal();
+  }
+  async function changeVisibility(button,action,id){
+    const status=button.closest('.deleted-pockets,.holdings-card').querySelector('.msg');
+    const target=action==='restore-pocket'?'pocket:'+id:action==='hide-holding'?'hidden-holdings':
+      button.closest('.holding').dataset.disclosure;
+    status.textContent='';
+    button.disabled=true;
+    try{
+      await saveChange(action,{id});
+      const shouldFocus=document.activeElement===button||document.activeElement===document.body;
+      await refresh();
+      if(shouldFocus&&document.activeElement===document.body)disclosure(target)?.querySelector('summary')?.focus({preventScroll:true});
+    }catch(error){status.textContent=error.message}
+    finally{button.disabled=false}
+  }
   function openMailRelays(){
     dialog.innerHTML=Modal('Email relays',
       '<p class="muted">Each relay sends labeled Gmail alerts to your Suggestions.</p>'+
@@ -1108,7 +1194,7 @@ function client(installNumbers,createComponents,theme){
   function open(cmd,id){
     if(cmd==='monthly-report'){openMonthlyReport();return}
     if(cmd==='allocation-types'){
-      const unassigned=data.budgets.filter(b=>(b.type||'unassigned')==='unassigned');
+      const unassigned=activePockets().filter(b=>(b.type||'unassigned')==='unassigned');
       dialog.innerHTML=Modal('Set allocation types',unassigned.map(b=>ListRow(
         btn('budget','<span>'+safe(b.name)+'</span><span class="recent-edit">'+icon('edit')+
           '</span><span class="sr">Edit pocket</span>','plain',b.id),'allocation-edit-row')).join(''));
@@ -1121,8 +1207,15 @@ function client(installNumbers,createComponents,theme){
     if(data.cycle.start>data.cycle.today&&['expense','asset','snapshot','valuation'].includes(cmd)){modal('Future cycle','<p>Record actual transactions and valuations once this cycle begins.</p>','', 'Close');dialog.querySelector('form').onsubmit=e=>{e.preventDefault();dialog.close()};return}
     if(cmd==='reorder'){reorderScope=reorderScope===id?'':id;draw();return}
     if(cmd==='move-up'||cmd==='move-down'){
-      const pockets=data.budgets.filter(b=>b.scope===getBudget(id)?.scope);
+      const pockets=activePockets().filter(b=>b.scope===getBudget(id)?.scope);
       movePocket(id,pockets.findIndex(b=>b.id===id)+(cmd==='move-up'?-1:1),cmd);return;
+    }
+    if(cmd==='archive-pocket'){
+      const b=getBudget(id);
+      if(!b||b.archived_at)return;
+      const description=b.scope==='shared'?'This removes the pocket from everyone’s active budgets.':'This removes the pocket from your active budgets.';
+      modal('Delete '+b.name+'?','<p>'+description+' Its transactions stay linked. You can restore it from Deleted pockets.</p>',cmd,'Delete pocket',{id});
+      return;
     }
     if(cmd==='income'||cmd==='edit-income'){
       const entry=cmd==='edit-income'?data.incomes.find(e=>e.id===id&&e.mine):null;
@@ -1143,19 +1236,25 @@ function client(installNumbers,createComponents,theme){
     if(cmd==='allocate'||cmd==='copy'){
       const copying=cmd==='copy';
       const total=personalIncome();
-      const fields=['personal','shared'].map(scope=>'<h3>'+(scope==='personal'?'Personal pockets':'My contributions to shared pockets')+'</h3>'+
-        data.budgets.filter(b=>b.scope===scope).map(b=>{
-          const previous=data.previousBudgets.find(p=>p.id===b.id);
+      const retained=sum(data.budgets.filter(b=>b.archived_at),b=>b.my_allocation);
+      const pockets=activePockets();
+      const fields=['personal','shared'].map(scope=>{
+        const inScope=pockets.filter(b=>b.scope===scope);
+        if(!inScope.length)return '';
+        return '<h3>'+(scope==='personal'?'Personal pockets':'My contributions to shared pockets')+'</h3>'+inScope.map(b=>{
+          const previous=data.previousBudgets.find(p=>p.id===b.id&&!p.archived_at);
           return '<div class="allocation-entry">'+field('allocation',safe(b.name),'number',copying?(previous?.my_allocation||0):b.my_allocation,
             'min="0" step="1" data-budget="'+safe(b.id)+'"')+
             '<label>Note (optional)<textarea rows="1" name="allocation_note" aria-label="'+safe(b.name)+' allocation note" maxlength="500">'+
             safe(b.allocation_note)+'</textarea></label></div>';
-        }).join('')).join('');
+        }).join('');
+      }).join('');
       modal(copying?'Copy previous allocations':'Allocate personal income','<p>Personal income '+fmt(total)+'</p>'+
+        (retained?'<p class="muted">'+fmt(retained)+' is allocated to deleted pockets. Restore a pocket to adjust its allocation.</p>':'')+
         fields,'allocate','Apply allocations',{copy:copying});
       const form=dialog.querySelector('form');
       function validate(){
-        const left=total-sum([...form.querySelectorAll('[data-budget]')],input=>numeric(input.value));
+        const left=total-retained-sum([...form.querySelectorAll('[data-budget]')],input=>numeric(input.value));
         form.querySelector('output').textContent=(left<0?'Overallocated ':'Unallocated ')+fmt(Math.abs(left));
         form.querySelector('[type=submit]').disabled=left!==0;
       }
@@ -1250,10 +1349,13 @@ function client(installNumbers,createComponents,theme){
     const reviewing=cmd==='approve';
     const entry=editing?data.expenses.find(x=>x.mine&&x.id===id):reviewing?data.suggestions.find(x=>x.id===id):null;
     if((editing||reviewing)&&!entry)return;
-    const daily=data.budgets.find(b=>b.scope==='personal'&&b.name.toLowerCase()==='daily expense');
-    const pocket=editing?entry.budget_id:daily?.id||data.budgets[0]?.id;
-    const options=data.budgets.map(b=>'<option value="'+safe(b.id)+'" '+(b.id===pocket?'selected':'')+'>'+safe(b.name)+' · '+safe(b.scope)+'</option>').join('');
-    const funding='<label>Spend from pocket<select name="budget_id"><optgroup label="Budgeted">'+options+'</optgroup><option value="" '+(pocket===null?'selected':'')+'>Unbudgeted</option></select></label>';
+    const active=activePockets();
+    const daily=active.find(b=>b.scope==='personal'&&b.name.toLowerCase()==='daily expense');
+    const pocket=editing?entry.budget_id:daily?.id||active[0]?.id||null;
+    const options=data.budgets.filter(b=>!b.archived_at||(editing&&pocket===b.id)).map(b=>'<option value="'+safe(b.id)+'" '+
+      (b.id===pocket?'selected':'')+'>'+safe(b.name)+' · '+safe(b.scope)+(b.archived_at?' · Deleted':'')+'</option>').join('');
+    const funding='<label>Spend from pocket<select name="budget_id">'+(options?'<optgroup label="Budgeted">'+options+'</optgroup>':'')+
+      '<option value="" '+(pocket===null?'selected':'')+'>Unbudgeted</option></select></label>';
     const choices=[...new Set(['Food','Transport','Rent','Utilities','Wants','Fashion','Gifts / Charity','Others',
       ...data.expenses.map(e=>e.category),entry?.category].filter(c=>c&&c!=='Uncategorized'))];
     const details='<details class="assetitem" '+(editing||reviewing?'open':'')+'><summary>Date and category</summary><div class="fields">'+
@@ -1366,10 +1468,7 @@ function client(installNumbers,createComponents,theme){
   root.addEventListener('change',event=>{
     if(!event.target.matches('[data-asset-month]'))return;
     selectedAssetMonth=event.target.value;
-    const showTable=root.querySelector('.trend-table')?.closest('details').open;
     draw();
-    if(showTable)root.querySelector('.trend-table').closest('details').open=true;
-    root.querySelector('[data-asset-month]')?.focus({preventScroll:true});
   });
   document.addEventListener('click',event=>{
     const profile=root.querySelector('.account-menu[open]');
@@ -1408,7 +1507,10 @@ function client(installNumbers,createComponents,theme){
       profile.querySelector('summary').focus();
     }
   });
-  document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(!el)return;const cmd=el.dataset.cmd,id=el.dataset.id;if(cmd==='current-inbox'){switchMonth('');return}if(cmd==='month'){chooseMonth();return}if(cmd==='previous'||cmd==='next'){stepMonth(cmd==='previous'?-1:1);return}if(cmd in tabs){tab=cmd;location.hash=cmd;category='';reviewOpen=false;draw();return}if(cmd==='spending-review'){
+  function showTab(next,allTransactions=false){
+    tab=next;category='';reviewOpen=false;showAllTransactions=allTransactions;draw();
+  }
+  document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(!el)return;const cmd=el.dataset.cmd,id=el.dataset.id;if(cmd==='current-inbox'){switchMonth('');return}if(cmd==='month'){chooseMonth();return}if(cmd==='previous'||cmd==='next'){stepMonth(cmd==='previous'?-1:1);return}if(Object.hasOwn(tabs,cmd)){location.hash=cmd;showTab(cmd,cmd==='expenses'&&id==='all');return}if(cmd==='spending-review'){
     reviewOpen=!reviewOpen;
     if(reviewOpen)loadSpendingReview();
     else draw();
@@ -1419,14 +1521,17 @@ function client(installNumbers,createComponents,theme){
     if(cmd==='review-scope')reviewScope=id;
     loadSpendingReview();return;
   }if(cmd==='toggle-amounts'){
-    const preserved='details:not(.allocation-entry-row details)';
-    const expanded=[...root.querySelectorAll(preserved)].map(el=>el.open);
     amountsHidden=!amountsHidden;
     try{localStorage.setItem('cornucopia:hide-amounts',String(amountsHidden))}catch{}
     draw();
-    root.querySelectorAll(preserved).forEach((el,index)=>{el.open=expanded[index]});
     root.querySelector('.amount-toggle').focus({preventScroll:true});
     return;
+  }if(cmd==='toggle-transactions'){
+    showAllTransactions=!showAllTransactions;
+    draw();
+    return;
+  }if(['restore-pocket','hide-holding','unhide-holding'].includes(cmd)){
+    changeVisibility(el,cmd,id);return;
   }if(cmd==='retry'){refresh();return}if(cmd==='close'){dialog.close();return}if(cmd==='scope'||cmd==='category'){
     if(cmd==='scope'){
       scope=id;category='';
@@ -1439,7 +1544,7 @@ function client(installNumbers,createComponents,theme){
     root.querySelector(origin+'[data-cmd="'+cmd+'"][aria-pressed="true"]')?.focus({preventScroll:true});
     return;
   }if(cmd.startsWith('export-')){csv(cmd.slice(7));return}open(cmd,id)});
-  dialog.addEventListener('close',()=>dialog.classList.remove('expense-sheet'));
+  dialog.addEventListener('close',()=>{if(!dialog.open)dialog.classList.remove('expense-sheet')});
   const pullStatus=document.querySelector('#pull-status');
   let pullStart,pullReady=false,pullRefreshing=false;
   function resetPull(){
@@ -1475,6 +1580,13 @@ function client(installNumbers,createComponents,theme){
     pullStatus.textContent='Refreshing…';
     try{await refresh();if(tab==='expenses'&&reviewOpen)await loadSpendingReview()}finally{pullRefreshing=false;resetPull()}
   },{passive:true});
-  window.addEventListener('hashchange',()=>{tab=location.hash.slice(1) in tabs?location.hash.slice(1):'home';draw()});window.addEventListener('focus',()=>{if(!dialog.open)refresh()});setInterval(()=>{if(!document.hidden&&!dialog.open&&!dragPocket&&!savingOrder)refresh()},20000);draw();refresh();
+  window.addEventListener('pointerdown',event=>{if(event.isPrimary)pressingPage=root.contains(event.target)},true);
+  for(const type of ['pointerup','pointercancel'])window.addEventListener(type,event=>{if(event.isPrimary)pressingPage=false},true);
+  window.addEventListener('blur',()=>{pressingPage=false});
+  window.addEventListener('hashchange',()=>{const next=tabFromHash();if(next!==tab)showTab(next)});
+  const backgroundRefresh=()=>refresh({background:true});
+  window.addEventListener('focus',backgroundRefresh);
+  setInterval(backgroundRefresh,20000);
+  draw();refresh();
 }
 export function shell(){return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Cornucopia"><link rel="manifest" href="/manifest.webmanifest"><title>Cornucopia · Personal finance</title>'+themedHead+'</head><body><div id="app"></div><div id="pull-status" role="status"></div><dialog class="modal" aria-labelledby="modal-title"></dialog><script>('+client.toString()+')('+installNumbers.toString()+','+createComponents.toString()+',cornucopiaTheme)<\/script></body></html>'}

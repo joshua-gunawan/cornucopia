@@ -153,6 +153,7 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  sql.exec(readFileSync('drizzle/0009_allocation_notes.sql','utf8'));
  sql.exec(readFileSync('drizzle/0010_pocket_types.sql','utf8'));
  sql.exec(readFileSync('drizzle/0011_finance_review.sql','utf8'));
+ sql.exec(readFileSync('drizzle/0012_visibility.sql','utf8'));
  const DB={prepare(statement){return {bind(...args){const stmt=sql.prepare(statement);return {all:()=>({results:stmt.all(...args)}),first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})}}}},batch(queries){sql.exec('BEGIN');try{const result=queries.map(q=>q.run());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}}};
  const get=async(user)=> (await api(new Request('https://test/api/state?cycle=2026-12-02'),{DB},user)).json();
  const post=(user,action,x)=>api(new Request('https://test/api/'+action,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(x)}),{DB},user);

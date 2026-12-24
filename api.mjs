@@ -33,8 +33,10 @@ export async function api(req,env,user,email=''){
  const asOf=period.end<today?period.end:today;
  // Retain the historical carry-forward behavior through the rollout cycle.
  const limitSQL="COALESCE((SELECT amount FROM limits_by_cycle WHERE budget_id=b.id AND (start=? OR (?<='2026-11-28' AND start<=?)) ORDER BY start DESC LIMIT 1),0)";
- const limitsFor=(start)=>rows("SELECT b.id,b.name,b.scope,"+limitSQL+" limit_idr FROM budgets b WHERE (owner=? OR scope='shared') ORDER BY name",start,start,start,user);
  const ownContributionSQL="COALESCE((SELECT amount FROM shared_contributions WHERE budget_id=b.id AND start=? AND owner=?),0)";
+ const limitsFor=async(start)=>(await rows(`SELECT b.id,b.name,b.scope,b.archived_at,${limitSQL} limit_idr,
+  ${ownContributionSQL} own_contribution FROM budgets b WHERE ${visible} ORDER BY name`,start,start,start,start,user,user))
+  .map(({own_contribution,...b})=>({...b,my_allocation:b.scope==='shared'?own_contribution:b.limit_idr}));
  const personalIncomeSQL="SELECT COALESCE(SUM(amount),0) FROM income_entries WHERE scope='personal' AND start=? AND owner=?";
  const personalId='daily-'+user;
  if(req.method==='GET' && action==='spending-review'){
@@ -94,12 +96,14 @@ export async function api(req,env,user,email=''){
  const defaults={4:'Transport',5:'Others',9:'Hangout',10:'Wants'};
  await q("INSERT OR IGNORE INTO budgets(id,owner,name,scope,type) SELECT 'default-'||?||'-'||j.key,?,j.value,'personal',CASE j.value WHEN 'Transport' THEN 'needs' WHEN 'Wants' THEN 'wants' WHEN 'Hangout' THEN 'wants' ELSE 'unassigned' END FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM budgets WHERE owner=? AND scope='personal' AND lower(trim(name))=lower(j.value))",user,user,JSON.stringify(defaults),user).run();
  const [budgets,previousBudgets,allExpenses,assets,suggestions,incomes,contributions,orderRows,notes]=await Promise.all([
- rows(pocketLedger+"SELECT * FROM selected ORDER BY name",period.start,asOf,user), limitsFor(period.previous),
+ rows(pocketLedger+"SELECT selected.*,budgets.archived_at FROM selected JOIN budgets USING(id) ORDER BY selected.name",period.start,asOf,user), limitsFor(period.previous),
  rows("SELECT e.id,e.budget_id,e.amount,e.category,e.note,e.day,e.owner=? AS mine FROM expenses e LEFT JOIN budgets b ON b.id=e.budget_id WHERE (b.owner=? OR b.scope='shared' OR (e.budget_id IS NULL AND e.owner=?)) AND day BETWEEN ? AND ? ORDER BY day DESC,e.rowid DESC",user,user,user,period.previous,period.end),
- rows("SELECT id,name,platform,kind,classification,currency,quantity,price,fx,day,dep_end,residual,acquired_day FROM assets WHERE owner=? AND day<=? ORDER BY day DESC,rowid DESC",user,asOf),
+ rows(`SELECT a.id,a.name,a.platform,a.kind,a.classification,a.currency,a.quantity,a.price,a.fx,a.day,a.dep_end,a.residual,a.acquired_day,
+  h.owner IS NOT NULL AS hidden FROM assets a LEFT JOIN hidden_holdings h USING(owner,name,platform)
+  WHERE a.owner=? AND a.day<=? ORDER BY a.day DESC,a.rowid DESC`,user,asOf),
  isCurrent?rows("SELECT id,note,amount,day FROM suggestions WHERE owner=? AND status='pending' ORDER BY day DESC",user):[],
  rows("SELECT id,name,amount,scope,income_type,owner=? AS mine FROM income_entries WHERE start=? AND "+visible+" ORDER BY rowid",user,period.start,user),
- rows("SELECT b.id,"+limitSQL+" AS base,"+ownContributionSQL+" AS current,"+ownContributionSQL+" AS previous FROM budgets b WHERE scope='shared'",period.start,period.start,period.start,period.start,user,period.previous,user),
+ rows("SELECT b.id,"+limitSQL+" AS base,"+ownContributionSQL+" AS current FROM budgets b WHERE scope='shared'",period.start,period.start,period.start,period.start,user),
  rows("SELECT scope,pockets FROM budget_order WHERE owner=?",user),
  rows("SELECT budget_id,note FROM allocation_notes WHERE owner=? AND start=?",user,period.start)]);
  const order=['Daily Expense','Wants','Hangout','Groceries','Gifts','Car Expense','Self-care / Fashion','Rent','Transport','Utilities','Others','Laundry'].map(name=>name.toLowerCase());
@@ -119,7 +123,6 @@ export async function api(req,env,user,email=''){
   b.base_limit=contribution?.base??b.limit_idr;
   b.allocation_note=notesById.get(b.id)||'';
  }
- for(const b of previousBudgets)b.my_allocation=b.scope==='shared'?contributionsById.get(b.id)?.previous||0:b.limit_idr;
  const assetTrendEnd=lastCompletedClose(period,today);
  return response({me:{name:email?.split('@')[0]||'Member'},budgets,expenses:allExpenses.filter(e=>e.day>=period.start),previousExpenses:allExpenses.filter(e=>e.day<period.start),assets,suggestions,previousBudgets,incomes,
   monthlyAssets:monthlyAssetSummary(period,asOf,assets),assetTrendEnd,assetTrendChange:assetTrendChange(assets,assetTrendEnd),
@@ -129,7 +132,12 @@ export async function api(req,env,user,email=''){
  check(req.headers.get('content-type')?.includes('application/json'),'Expected JSON.');
  const origin=req.headers.get('origin');check(!origin||origin===url.origin,'Invalid origin.');
  const x=await req.json(), id=string(x.id||x.request_id||crypto.randomUUID(),256);
- const budget=async(id)=>{const row=await q("SELECT * FROM budgets WHERE id=? AND "+visible,string(id,256),user).first();check(row,'Choose an available budget.');return row};
+ const budget=async(id)=>{
+  const row=await q("SELECT * FROM budgets WHERE id=? AND "+visible,string(id,256),user).first();
+  check(row,'Choose an available pocket.');
+  check(row.archived_at===null,'Restore this deleted pocket to use it again.');
+  return row;
+ };
  if(['approve','dismiss','suggestion','quick-add'].includes(action))check(isCurrent,'Suggestions are only available in the current month.');
  if(action==='income'||action==='edit-income'){
  const n=amount(x.amount);check(n>0,'Income must be positive.');
@@ -144,13 +152,21 @@ export async function api(req,env,user,email=''){
   check(x.scope===undefined||x.scope==='personal','Record new income under Personal.');
   await q("INSERT OR IGNORE INTO income_entries(id,owner,scope,start,name,amount,income_type) VALUES(?,?,'personal',?,?,?,?)",id,user,period.start,notes,n,type).run();
  }
+ }else if(action==='archive-pocket'||action==='restore-pocket'){
+  const update=action==='archive-pocket'?'COALESCE(archived_at,?)':'?';
+  const result=await q(`UPDATE budgets SET archived_at=${update} WHERE id=? AND ${visible}`,
+   action==='archive-pocket'?Date.now():null,id,user).run();
+  check(result.meta.changes,'Choose an available pocket.');
  }else if(action==='allocation-note'){
  const pocket=await budget(x.budget_id);
  const note=allocationNote(x.note);
- await q("INSERT INTO allocation_notes(owner,start,budget_id,note) VALUES(?,?,?,?) ON CONFLICT(owner,start,budget_id) DO UPDATE SET note=excluded.note",user,period.start,pocket.id,note).run();
+ const saved=await q("INSERT INTO allocation_notes(owner,start,budget_id,note) SELECT ?,?,id,? FROM budgets WHERE id=? AND archived_at IS NULL ON CONFLICT(owner,start,budget_id) DO UPDATE SET note=excluded.note",user,period.start,note,pocket.id).run();
+ check(saved.meta.changes,'Restore this deleted pocket to update its note.');
  }else if(action==='allocate'){
  if(x.copy)check(period.start>=current,'Copy is available for current and future months.');
- const budgets=await limitsFor(period.start);
+ const all=await limitsFor(period.start);
+ const budgets=all.filter(b=>b.archived_at===null);
+ const retained=all.reduce((total,b)=>total+(b.archived_at===null?0:b.my_allocation),0);
  const entries=x.allocations;
  check(Array.isArray(entries)&&entries.length===budgets.length&&entries.length>0,'Refresh and review your budget list.');
  const values=new Map(entries.map(e=>[string(e.id,256),amount(e.amount)]));
@@ -158,24 +174,32 @@ export async function api(req,env,user,email=''){
  const notes=entries.filter(entry=>entry.note!==undefined).map(entry=>({id:entry.id,note:allocationNote(entry.note)}));
  const total=[...values.values()].reduce((a,b)=>a+b,0);
  const income=(await q("SELECT ("+personalIncomeSQL+") total",period.start,user).first()).total;
- check(income===total,'Allocate exactly your personal income for this month.');
+ check(income===total+retained,'Allocate exactly your personal income for this month, including any allocations in deleted pockets.');
  const personal=budgets.filter(b=>b.scope==='personal');
  const shared=budgets.filter(b=>b.scope==='shared');
  const amounts=list=>JSON.stringify(list.map(b=>({id:b.id,amount:values.get(b.id)})));
- const records="SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount') FROM json_each(?) WHERE ("+personalIncomeSQL+")=?";
+ const unchanged=`(${personalIncomeSQL})=? AND NOT EXISTS (SELECT 1 FROM budgets b WHERE ${visible}
+  AND (b.archived_at IS NULL) <> (b.id IN (SELECT value FROM json_each(?))))`;
+ const planArgs=[period.start,user,income,user,JSON.stringify([...values.keys()])];
  const changes=await db.batch([
-  q("INSERT INTO limits_by_cycle(budget_id,start,amount) "+records+" ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",period.start,amounts(personal),period.start,user,income),
-  q("INSERT INTO shared_contributions(budget_id,start,amount,owner) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount'),? FROM json_each(?) WHERE ("+personalIncomeSQL+")=? ON CONFLICT(budget_id,start,owner) DO UPDATE SET amount=excluded.amount",period.start,user,amounts(shared),period.start,user,income),
-  q("INSERT INTO allocation_notes(owner,start,budget_id,note) SELECT ?,?,json_extract(value,'$.id'),json_extract(value,'$.note') FROM json_each(?) WHERE ("+personalIncomeSQL+")=? ON CONFLICT(owner,start,budget_id) DO UPDATE SET note=excluded.note",user,period.start,JSON.stringify(notes),period.start,user,income)
+  q(`INSERT INTO limits_by_cycle(budget_id,start,amount) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount') FROM json_each(?) WHERE ${unchanged} ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount`,period.start,amounts(personal),...planArgs),
+  q(`INSERT INTO shared_contributions(budget_id,start,amount,owner) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.amount'),? FROM json_each(?) WHERE ${unchanged} ON CONFLICT(budget_id,start,owner) DO UPDATE SET amount=excluded.amount`,period.start,user,amounts(shared),...planArgs),
+  q(`INSERT INTO allocation_notes(owner,start,budget_id,note) SELECT ?,?,json_extract(value,'$.id'),json_extract(value,'$.note') FROM json_each(?) WHERE ${unchanged} ON CONFLICT(owner,start,budget_id) DO UPDATE SET note=excluded.note`,user,period.start,JSON.stringify(notes),...planArgs)
  ]);
- check(changes.every((change,index)=>(change.meta?.changes??change.rowsAffected)===[personal.length,shared.length,notes.length][index]),'Income changed. Refresh and review the plan.');
+ check(changes.every((change,index)=>(change.meta?.changes??change.rowsAffected)===[personal.length,shared.length,notes.length][index]),'Income or pockets changed. Refresh and review the plan.');
  }else if(action==='budget-order'){
  const scope=string(x.scope);
  check(['personal','shared'].includes(scope),'Choose a pocket group.');
- const budgets=(await limitsFor(period.start)).filter(b=>b.scope===scope);
+ const budgets=await rows('SELECT id,archived_at FROM budgets WHERE scope=? AND '+visible,scope,user);
+ const active=budgets.filter(b=>b.archived_at===null);
  const ids=Array.isArray(x.pockets)?new Set(x.pockets):new Set();
- check(ids.size===budgets.length&&ids.size===x.pockets?.length&&budgets.every(b=>ids.has(b.id)),'Refresh and review your pocket list.');
- await q("INSERT INTO budget_order(owner,scope,pockets) VALUES(?,?,?) ON CONFLICT(owner,scope) DO UPDATE SET pockets=excluded.pockets",user,scope,JSON.stringify([...ids])).run();
+ check(ids.size===active.length&&ids.size===x.pockets?.length&&active.every(b=>ids.has(b.id)),'Refresh and review your pocket list.');
+ const archived=new Set(budgets.filter(b=>b.archived_at!==null).map(b=>b.id));
+ const previous=await q('SELECT pockets FROM budget_order WHERE owner=? AND scope=?',user,scope).first();
+ const remaining=[...ids];
+ const order=JSON.parse(previous?.pockets||'[]').filter(id=>archived.has(id)||ids.has(id))
+  .map(id=>archived.has(id)?id:remaining.shift());
+ await q("INSERT INTO budget_order(owner,scope,pockets) VALUES(?,?,?) ON CONFLICT(owner,scope) DO UPDATE SET pockets=excluded.pockets",user,scope,JSON.stringify([...order,...remaining])).run();
  }else if(action==='match-pocket'){
  const pocket=await budget(x.budget_id);
  check(period.start<=today,'Choose a month that has started.');
@@ -184,7 +208,7 @@ export async function api(req,env,user,email=''){
  check(actual>=0,'Enter a nonnegative bank pocket balance.');
  const date=day(x.day);
  check(date===asOf,'Refresh the pocket balance before matching.');
- await q(pocketLedger+"INSERT OR IGNORE INTO pocket_adjustments(id,budget_id,day,actual,delta,owner) SELECT ?,id,?,?,?-bank_balance,? FROM selected WHERE id=? AND bank_balance=?",
+ await q(pocketLedger+"INSERT OR IGNORE INTO pocket_adjustments(id,budget_id,day,actual,delta,owner) SELECT ?,id,?,?,?-bank_balance,? FROM selected JOIN budgets USING(id) WHERE id=? AND bank_balance=? AND archived_at IS NULL",
    period.start,date,user,id,date,actual,actual,user,pocket.id,expected).run();
  const saved=await q('SELECT actual FROM pocket_adjustments WHERE id=? AND owner=? AND budget_id=? AND day=?',id,user,pocket.id,date).first();
  check(saved?.actual===actual,'The balance changed. Close this form, refresh and review the new balance.');
@@ -200,19 +224,34 @@ export async function api(req,env,user,email=''){
   const old=(await limitsFor(start)).find(b=>b.id===id);
   check(limit===(old?.limit_idr||0),'Use Allocate income to change funded limits together. Create new budgets with a zero limit first.');
  }
- const changes=[q("INSERT INTO budgets(id,owner,name,scope,type) VALUES(?,?,?,?,COALESCE(?,'unassigned')) ON CONFLICT(id) DO UPDATE SET name=excluded.name,type=COALESCE(?,budgets.type) WHERE budgets.owner=? OR budgets.scope='shared'",id,user,name,scope,pocketType,pocketType,user),
- q("INSERT INTO limits_by_cycle SELECT id,?,? FROM budgets WHERE id=? AND "+visible+" ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",start,limit,id,user)];
+ const changes=[q("INSERT INTO budgets(id,owner,name,scope,type) VALUES(?,?,?,?,COALESCE(?,'unassigned')) ON CONFLICT(id) DO UPDATE SET name=excluded.name,type=COALESCE(?,budgets.type) WHERE "+visible+" AND archived_at IS NULL",id,user,name,scope,pocketType,pocketType,user),
+ q("INSERT INTO limits_by_cycle SELECT id,?,? FROM budgets WHERE id=? AND "+visible+" AND archived_at IS NULL ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",start,limit,id,user)];
  if(x.rollover!==undefined){
   check(['reset','rollover'].includes(x.rollover),'Choose a month-end rule.');
   const roll=Number(x.rollover==='rollover');
-  changes.push(q("INSERT INTO pocket_rules(budget_id,start,rollover) SELECT id,?,? FROM budgets WHERE id=? AND "+visible+" AND COALESCE((SELECT rollover FROM pocket_rules WHERE budget_id=budgets.id AND start<=? ORDER BY start DESC LIMIT 1),0)<>? ON CONFLICT(budget_id,start) DO UPDATE SET rollover=excluded.rollover",start,roll,id,user,start,roll));
+  changes.push(q("INSERT INTO pocket_rules(budget_id,start,rollover) SELECT id,?,? FROM budgets WHERE id=? AND "+visible+" AND archived_at IS NULL AND COALESCE((SELECT rollover FROM pocket_rules WHERE budget_id=budgets.id AND start<=? ORDER BY start DESC LIMIT 1),0)<>? ON CONFLICT(budget_id,start) DO UPDATE SET rollover=excluded.rollover",start,roll,id,user,start,roll));
  }
- await db.batch(changes);
+ const [saved]=await db.batch(changes);
+ check(saved.meta?.changes??saved.rowsAffected,'Choose an available pocket.');
  }else if(action==='expense'){
- if(x.budget_id!==null)await budget(x.budget_id);
+ const pocketId=x.budget_id===null?null:string(x.budget_id,256);
  const n=amount(x.amount);check(n!==0,'Enter a nonzero amount.');
- const result=await q("INSERT INTO expenses(id,owner,budget_id,amount,category,note,day) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET budget_id=excluded.budget_id,amount=excluded.amount,category=excluded.category,note=excluded.note,day=excluded.day WHERE expenses.owner=excluded.owner",id,user,x.budget_id,n,string(x.category||'Uncategorized'),String(x.note||'').slice(0,500),day(x.day)).run();check(result.meta.changes,'Expense unavailable.');
+ const result=await q(`WITH entry(id,owner,budget_id,amount,category,note,day) AS (VALUES(?,?,?,?,?,?,?))
+  INSERT INTO expenses(id,owner,budget_id,amount,category,note,day) SELECT entry.* FROM entry
+  WHERE entry.budget_id IS NULL OR EXISTS(SELECT 1 FROM budgets b WHERE b.id=entry.budget_id
+   AND (b.owner=entry.owner OR b.scope='shared') AND (b.archived_at IS NULL OR EXISTS(
+    SELECT 1 FROM expenses e WHERE e.id=entry.id AND e.owner=entry.owner AND e.budget_id=b.id
+   )))
+  ON CONFLICT(id) DO UPDATE SET budget_id=excluded.budget_id,amount=excluded.amount,category=excluded.category,note=excluded.note,day=excluded.day
+  WHERE expenses.owner=excluded.owner`,id,user,pocketId,n,string(x.category||'Uncategorized'),String(x.note||'').slice(0,500),day(x.day)).run();
+ check(result.meta.changes,'Expense unavailable. Choose an active pocket for new charges.');
  }else if(action==='delete-expense'){await q('DELETE FROM expenses WHERE id=? AND owner=?',id,user).run()
+ }else if(action==='hide-holding'||action==='unhide-holding'){
+  const holding=await q('SELECT name,platform FROM assets WHERE id=? AND owner=?',id,user).first();
+  check(holding,'Choose one of your holdings.');
+  const sql=action==='hide-holding'?'INSERT OR IGNORE INTO hidden_holdings(owner,name,platform) VALUES(?,?,?)':
+   'DELETE FROM hidden_holdings WHERE owner=? AND name=? AND platform=?';
+  await q(sql,user,holding.name,holding.platform).run();
  }else if(action==='asset'||action==='asset-snapshot'){
  const bulk=action==='asset-snapshot';
  const entries=bulk?x.holdings:[x];
@@ -248,8 +287,20 @@ export async function api(req,env,user,email=''){
  await q('INSERT OR IGNORE INTO suggestions(id,owner,note,amount,day) VALUES(?,?,?,?,?)',id,user,note,n,quick?today:day(x.day)).run()
  }else if(action==='approve'){
  const reviewedAmount=x.amount==null?null:amount(x.amount);check(reviewedAmount!==0,'Enter the actual amount charged to the pocket.');
- if(x.budget_id!==null)await budget(x.budget_id);
- await db.batch([q("INSERT OR IGNORE INTO expenses(id,owner,budget_id,amount,category,note,day) SELECT 'draft-'||id,owner,?,COALESCE(?,amount),?,COALESCE(?,note),COALESCE(?,day) FROM suggestions WHERE id=? AND owner=? AND status='pending'",x.budget_id,reviewedAmount,string(x.category||'Other'),x.note==null?null:string(x.note,500),x.day==null?null:day(x.day),id,user),q("UPDATE suggestions SET status='approved' WHERE id=? AND owner=? AND status='pending'",id,user)]);
+ const pocketId=x.budget_id===null?null:string(x.budget_id,256);
+ const [,approved]=await db.batch([
+  q(`INSERT OR IGNORE INTO expenses(id,owner,budget_id,amount,category,note,day)
+   SELECT 'draft-'||id,owner,?,COALESCE(?,amount),?,COALESCE(?,note),COALESCE(?,day) FROM suggestions
+   WHERE id=? AND owner=? AND status='pending'
+   AND (? IS NULL OR EXISTS(SELECT 1 FROM budgets WHERE id=? AND ${visible} AND archived_at IS NULL))`,
+   pocketId,reviewedAmount,string(x.category||'Other'),x.note==null?null:string(x.note,500),x.day==null?null:day(x.day),id,user,pocketId,pocketId,user),
+  q(`UPDATE suggestions SET status='approved' WHERE id=? AND owner=? AND status='pending'
+   AND EXISTS (SELECT 1 FROM expenses WHERE id='draft-'||suggestions.id AND owner=suggestions.owner)`,id,user)
+ ]);
+ if(!(approved.meta?.changes??approved.rowsAffected)){
+  const pending=await q("SELECT 1 FROM suggestions WHERE id=? AND owner=? AND status='pending'",id,user).first();
+  check(!pending,'Choose an active pocket before approving the suggestion.');
+ }
  }else if(action==='dismiss'){await q("UPDATE suggestions SET status='dismissed' WHERE id=? AND owner=? AND status='pending'",id,user).run()}
  else return response({error:'Unknown route'},404);
  return response({ok:true,id});

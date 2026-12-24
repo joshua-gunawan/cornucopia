@@ -58,7 +58,9 @@ export async function importCsv(db,{csv,start,source,resolveOwner,apply=false,ex
      }else if(r.action==='expense'&&!r.pocket){
        add('INSERT INTO expenses(id,owner,budget_id,amount,category,note,day) VALUES(?,?,NULL,?,?,?,?)',id,owner,amount,r.proposed_L1,r.description,r.date);
      }else{
-       const matches=pockets.filter(b=>b.scope===r.scope&&b.name.toLowerCase()===r.pocket.toLowerCase());
+       const named=pockets.filter(b=>b.scope===r.scope&&b.name.toLowerCase()===r.pocket.toLowerCase());
+       const matches=named.filter(b=>!b.archived_at);
+       check(matches.length||!named.length,'Row '+r.source_row+': restore '+r.pocket+' before importing into it.');
        check(matches.length===1,'Row '+r.source_row+': choose one existing '+r.scope+' pocket named '+r.pocket+' (create or rename it in Budgets first).');
        const pocket=matches[0];
        if(r.action==='expense')add('INSERT INTO expenses(id,owner,budget_id,amount,category,note,day) VALUES(?,?,?,?,?,?,?)',id,owner,pocket.id,amount,r.proposed_L1,r.description,r.date);

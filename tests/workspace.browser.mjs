@@ -68,6 +68,33 @@ test('Workspace interaction and visibility', {timeout:60000}, async t => {
   const holding = (page,platform) => page.locator('details.holding').filter({has:page.getByText(platform,{exact:true})});
   const dates = page => page.locator('#expense-transactions time').evaluateAll(nodes => nodes.map(node => node.dateTime));
 
+  await t.test('iPhone alert links open the same review from a fragment or an encoded path', async () => {
+    const owner = await context('a',390);
+    try{
+      const page = await owner.newPage();
+      const notification = "You've transferred Rp322.000 to Example Recipient. Need help? Contact Tanya Jago at 1500 746.\nR&D + 10% #1";
+      const encoded = encodeURIComponent(notification);
+      const text = page.getByLabel('Alert text',{exact:true});
+      const amount = page.getByLabel('Amount in rupiah',{exact:true});
+      for(const prefix of ['/imports#text=','/imports%23text%3D']){
+        assert.equal((await page.goto(prefix+encoded)).status(),200);
+        assert.equal(await text.inputValue(),notification);
+        assert.equal(await amount.inputValue(),'322.000');
+        assert.equal(page.url(),base+'/imports');
+      }
+      assert.equal((await page.goto('/imports%23text%3D%ZZ')).status(),200);
+      assert.match(await page.getByRole('status').textContent(),/Paste the alert text/);
+      assert.equal(page.url(),base+'/imports');
+
+      await page.goto('/imports%23text%3D'+encoded);
+      await page.getByLabel('Merchant or description',{exact:true}).fill('Example Recipient');
+      await page.getByRole('button',{name:'Save suggestion'}).click();
+      await page.waitForURL('**/#inbox');
+      const suggestions = (await (await owner.request.get('/api/state')).json()).suggestions;
+      assert.ok(suggestions.some(suggestion=>suggestion.amount===322000&&suggestion.note==='Example Recipient'));
+    }finally{await owner.close()}
+  });
+
   for(const width of [360,1440]){
     await t.test(`Transactions lead Expenses and filters apply before the two-day limit at ${width}px`, async () => {
       const owner = await context('a',width);

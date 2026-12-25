@@ -7,7 +7,7 @@ import { importAssetCsv, importCsv, ImportError } from './csv-import.mjs';
 import { parseBankAlert } from './mail-suggestions.mjs';
 import { api } from './api.mjs';
 import { shell } from './ui.mjs';
-import { importPage } from './imports.mjs';
+import { encodedImportPath, importPage } from './imports.mjs';
 
 const app=express();
 export default app;
@@ -197,7 +197,7 @@ app.use('/api',async(req,res)=>{
   res.status(result.status).type('application/json').send(await result.text());
 });
 app.get('/',(req,res)=>res.send(shell()));
-app.get('/imports',(req,res)=>res.send(importPage));
+app.get(['/imports',encodedImportPath],(req,res)=>res.set('Referrer-Policy','strict-origin').send(importPage));
 app.get('/tokens.css',(req,res)=>res.sendFile(file('./tokens.css')));
 app.get('/theme.css',(req,res)=>res.sendFile(file('./theme.css')));
 app.use('/fonts',express.static(file('./fonts')));

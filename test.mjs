@@ -2,11 +2,46 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {strFromU8,unzipSync} from 'fflate';
 import {api} from './api.mjs';
 import {monthlyReport} from './monthly-report.mjs';
 import {writeMonthlyWorkbook,writeSpendingReviewWorkbook} from './monthly-workbook.mjs';
 import {assetTrendChange, monthlyAssetSummary, reviewPeriods, spendingReview} from './finance-review.mjs';
+import {parseBankAlert} from './mail-suggestions.mjs';
+
+test('Gmail relay reads a BCA credit card receipt when the plain-text part is a placeholder',()=>{
+ const script={Utilities:{
+  base64DecodeWebSafe:value=>Array.from(Buffer.from(value,'base64url')),
+  newBlob:bytes=>({getDataAsString:()=>Buffer.from(bytes).toString('utf8')})
+ }};
+ runInNewContext(readFileSync('tools/gmail-relay/Code.gs','utf8'),script);
+ const part=(mimeType,text)=>({mimeType,body:{data:Buffer.from(text).toString('base64url')}});
+ const html=part('text/html','<p>Terima kasih telah bertransaksi menggunakan Kartu Kredit BCA:</p><table>'+
+  '<tr><td>Merchant / ATM</td>\n<td>:</td>\n<td><span>Example &amp; Co</span></td></tr>'+
+  '<tr><td>Jenis Transaksi</td><td>:</td><td>\n<p>TRANSAKSI DENGAN OTP</p></td></tr>'+
+  '<tr><td>Sejumlah</td>\n<td>:</td>\n<td>Rp245.700,00</td></tr></table><p>Jaga PIN, OTP, CVV/CVC Anda.</p>');
+ const alternatives={mimeType:'multipart/alternative',parts:[part('text/plain','-'),html]};
+ const message={mimeType:'multipart/related',parts:[alternatives]};
+ assert.equal(script.extractPlainText(message),'');
+ const card=script.extractHtmlText(message);
+ assert.deepEqual(parseBankAlert(card),{amount:245700,note:'Example & Co'});
+ assert.equal(parseBankAlert(card.replace('Sejumlah','Limit kartu')),null);
+ assert.equal(parseBankAlert('Kode OTP Anda: 123456\n'+card),null);
+ assert.equal(parseBankAlert('OTP: 123456\n'+card),null);
+ alternatives.parts[0]=part('text/plain','Merchant: Example Mart\nNominal: Rp50.000');
+ assert.deepEqual(parseBankAlert(script.extractPlainText(message)),{amount:50000,note:'Example Mart'});
+});
+
+test('Bank alerts still handle BCA transfers, Krom QRIS, and verification messages',()=>{
+ const transfer='You just made a transaction through myBCA.\nStatus: Successful\nTransfer Type: Transfer to BCA Account\n'+
+  'Beneficiary Name: Example Recipient\nTransfer Amount: IDR 15,200.00';
+ assert.deepEqual(parseBankAlert(transfer),{amount:15200,note:'Example Recipient'});
+ assert.equal(parseBankAlert(transfer.replace('Successful','Failed')),null);
+ assert.deepEqual(parseBankAlert('Krom QRIS\nMerchant: Example Cafe\nJumlah: Rp122.000'),{amount:122000,note:'Example Cafe'});
+ assert.equal(parseBankAlert('OTP transaksi Rp122.000'),null);
+ assert.equal(parseBankAlert('Kode verifikasi transaksi Rp122.000'),null);
+});
 
 test('spending review lines up YTD and completed budget cycles and keeps incomplete periods visible',async()=>{
  const ytd=reviewPeriods('ytd',{end:'2024-03-27'},'2024-02-29');

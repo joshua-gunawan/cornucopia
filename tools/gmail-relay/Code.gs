@@ -51,7 +51,11 @@ function decodeBody(data) {
 
 function extractPlainText(part) {
   if (!part) return '';
-  if (part.mimeType === 'text/plain') return decodeBody(part.body?.data);
+  if (part.mimeType === 'text/plain') {
+    const text = decodeBody(part.body?.data);
+    // Some bank emails put only a dash in the plain-text alternative.
+    return /^[-–—\s]+$/.test(text) ? '' : text;
+  }
   return (part.parts || []).map(extractPlainText).filter(Boolean).join('\n');
 }
 

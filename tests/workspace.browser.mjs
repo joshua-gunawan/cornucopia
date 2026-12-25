@@ -44,6 +44,7 @@ test('Workspace interaction and visibility', {timeout:60000}, async t => {
     })),
     "INSERT INTO budgets(id,owner,name,scope,type) VALUES ('personal-pocket','a','My commute','personal','needs'),('shared-pocket','a','Family food','shared','needs')",
     "INSERT INTO limits_by_cycle VALUES ('personal-pocket','2025-01-28',50000)",
+    "INSERT INTO pocket_adjustments VALUES ('commute-match','personal-pocket','2025-02-20',60000,75000,'a')",
     "INSERT INTO shared_contributions(owner,budget_id,start,amount) VALUES ('a','shared-pocket','2025-01-28',100000),('b','shared-pocket','2025-01-28',80000)",
     "INSERT INTO income_entries(id,owner,scope,start,name,amount) VALUES ('salary','a','personal','2025-01-28','Salary',200000)",
     ...purchases.map(args => ({sql:'INSERT INTO expenses(id,owner,budget_id,amount,category,note,day) VALUES (?,?,?,?,?,?,?)',args})),
@@ -96,6 +97,41 @@ test('Workspace interaction and visibility', {timeout:60000}, async t => {
         await page.getByRole('button',{name:'Overview',exact:true}).click();
         await page.locator('.recent-card').getByRole('button',{name:'View all'}).click();
         assert.equal((await dates(page)).length,5);
+      }finally{await owner.close()}
+    });
+
+    await t.test(`Expense form shows the selected pocket balance and allocation usage at ${width}px`, async () => {
+      const owner = await context('a',width);
+      try{
+        const page = await owner.newPage();
+        await open(page,'home');
+        const log = page.getByRole('button',{name:width<768?'Log':'Add expense',exact:true});
+        await log.click();
+        const form = page.getByRole('dialog');
+        const funding = form.getByRole('combobox',{name:'Spend from pocket',exact:true});
+        const info = form.getByRole('status');
+        assert.equal(await funding.inputValue(),'daily-a');
+        assert.deepEqual(await info.locator('span').allTextContents(),['Rp0 remaining']);
+
+        await funding.selectOption('personal-pocket');
+        assert.deepEqual(await info.locator('span').allTextContents(),['Rp60.000 remaining','130% used']);
+        const row = await info.boundingBox();
+        const left = await info.getByText('Rp60.000 remaining').boundingBox();
+        const right = await info.getByText('130% used').boundingBox();
+        assert.ok(Math.abs(left.x-row.x)<1 && Math.abs(right.x+right.width-row.x-row.width)<1);
+        assert.ok(await info.evaluate(node=>parseFloat(getComputedStyle(node).fontSize)<
+          parseFloat(getComputedStyle(document.querySelector('[name="budget_id"]')).fontSize)));
+
+        await funding.selectOption('shared-pocket');
+        assert.deepEqual(await info.locator('span').allTextContents(),['Rp132.000 remaining','26.7% used']);
+        await funding.selectOption('');
+        assert.equal(await info.isVisible(),false);
+        await form.getByRole('button',{name:'Close'}).click();
+
+        await page.getByRole('button',{name:'Hide amounts'}).click();
+        await log.click();
+        await funding.selectOption('shared-pocket');
+        assert.deepEqual(await info.locator('span').allTextContents(),['•••• remaining','•••• used']);
       }finally{await owner.close()}
     });
   }

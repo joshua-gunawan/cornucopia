@@ -33,6 +33,12 @@ button:disabled{background:var(--border);color:var(--secondary);border-color:var
 .pill{min-height:40px;min-width:44px;padding-block:var(--s1);border-radius:8px}.pill.selected{border-color:var(--action)}.msg{background:var(--error-bg);color:var(--danger);padding:var(--s3);border-radius:var(--control);margin-block:var(--s2)}.msg:empty{display:none}
 .modal{color:var(--ink);width:min(460px,calc(100% - 32px));max-height:92dvh}.modal::backdrop{background:var(--scrim)}
 .fields,.import form{display:grid;gap:var(--space-form-gap)}label{color:var(--ink);font-size:var(--type-label)}.fields label{display:grid;gap:var(--s1)}
+.expense-funding{display:grid;gap:var(--s1);min-width:0}
+.expense-pocket-info{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s2);color:var(--secondary);
+ line-height:1.4;font-variant-numeric:tabular-nums}
+.expense-pocket-info:empty{display:none}
+.expense-pocket-info span:first-child{text-align:left;overflow-wrap:anywhere}
+.expense-pocket-info span+span{text-align:right;white-space:nowrap}
 /* iOS Safari zooms on focus when the field font is smaller than 16px. */
 input,textarea,select{width:100%;min-height:44px;border:1px solid var(--field-border);border-radius:var(--control);padding:var(--s2) var(--s3);background:var(--surface);font-size:max(16px,1rem)}
 textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-height:44px;padding:var(--s2) 0}

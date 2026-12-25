@@ -1354,8 +1354,10 @@ function client(installNumbers,createComponents,theme){
     const pocket=editing?entry.budget_id:daily?.id||active[0]?.id||null;
     const options=data.budgets.filter(b=>!b.archived_at||(editing&&pocket===b.id)).map(b=>'<option value="'+safe(b.id)+'" '+
       (b.id===pocket?'selected':'')+'>'+safe(b.name)+' · '+safe(b.scope)+(b.archived_at?' · Deleted':'')+'</option>').join('');
-    const funding='<label>Spend from pocket<select name="budget_id">'+(options?'<optgroup label="Budgeted">'+options+'</optgroup>':'')+
-      '<option value="" '+(pocket===null?'selected':'')+'>Unbudgeted</option></select></label>';
+    const funding='<div class="expense-funding"><label>Spend from pocket<select name="budget_id" aria-describedby="expense-pocket-info">'+
+      (options?'<optgroup label="Budgeted">'+options+'</optgroup>':'')+
+      '<option value="" '+(pocket===null?'selected':'')+'>Unbudgeted</option></select></label>'+
+      '<small id="expense-pocket-info" class="expense-pocket-info" role="status"></small></div>';
     const choices=[...new Set(['Food','Transport','Rent','Utilities','Wants','Fashion','Gifts / Charity','Others',
       ...data.expenses.map(e=>e.category),entry?.category].filter(c=>c&&c!=='Uncategorized'))];
     const details='<details class="assetitem" '+(editing||reviewing?'open':'')+'><summary>Date and category</summary><div class="fields">'+
@@ -1370,6 +1372,16 @@ function client(installNumbers,createComponents,theme){
       funding+details+
       (editing?btn('delete-expense','Remove expense','smallbtn',id):''),reviewing?'approve':'expense',quickLog?'Log it':'Save expense',
       form=>({...(entry?{id}:{}),budget_id:form.elements.budget_id.value||null,category:form.elements.custom_category.value.trim()||form.elements.category.value||'Uncategorized'}),quickLog);
+    const pocketPicker=dialog.querySelector('[name="budget_id"]');
+    const pocketInfo=dialog.querySelector('#expense-pocket-info');
+    function updatePocketInfo(){
+      const selectedPocket=getBudget(pocketPicker.value);
+      const allocation=selectedPocket?.limit_idr;
+      pocketInfo.innerHTML=selectedPocket?'<span>'+fmt(balance(selectedPocket))+' remaining</span>'+
+        (allocation>0?'<span>'+(amountsHidden?mask:percent(spent(selectedPocket.id)/allocation))+' used</span>':''):'';
+    }
+    pocketPicker.addEventListener('change',updatePocketInfo);
+    updatePocketInfo();
     const categoryPicker=dialog.querySelector('select[name="category"]');
     const customCategory=dialog.querySelector('input[name="custom_category"]');
     categoryPicker.onchange=()=>{

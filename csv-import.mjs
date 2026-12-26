@@ -2,6 +2,7 @@ import {parse} from 'csv-parse/sync';
 import {createHash} from 'node:crypto';
 
 export class ImportError extends Error {}
+export const reviewedColumns=['source_row','action','scope','amount_idr','pocket','description','date','proposed_L1'];
 function check(ok,message){if(!ok)throw new ImportError(message)}
 const validDate=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 const digest=(...items)=>createHash('sha256').update(JSON.stringify(items)).digest('hex');
@@ -22,7 +23,7 @@ export async function importCsv(db,{csv,start,source,resolveOwner,apply=false,ex
  let rows;
  try { rows=parse(csv,{bom:true,columns:true,trim:true,skip_empty_lines:true}); }
  catch { throw new ImportError('Use a valid reviewed CSV file.'); }
- check(rows.length&&['action','scope','source_row','amount_idr','pocket','description','date','proposed_L1'].every(k=>Object.hasOwn(rows[0],k)),'Use the reviewed CSV format described in the README.');
+ check(rows.length&&reviewedColumns.every(k=>Object.hasOwn(rows[0],k)),'Use the reviewed CSV format described in the README.');
  const seen=new Set();
  const approved=rows.filter(r=>{
    check(['skip','income','expense','allocation'].includes(r.action),'Set action to skip, income, expense or allocation on every row.');

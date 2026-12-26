@@ -360,10 +360,9 @@ function client(installNumbers,createComponents,theme,rolloverModes){
         (reordering?'<p class="muted">Drag the handle or use the up and down buttons.</p><output class="msg" role="status"></output>':'')+
         pocketList(pockets,reordering):empty('No '+scope+' pockets yet.')));
     }).join(''):Skeleton();
-    const incomeTools=data?btn('import-csv','Import CSV','smallbtn'):'';
     const income=data?incomePanel():'<p class="muted">Loading income…</p>';
     return '<div class="budget-layout"><aside class="stack budget-rail">'+
-      card(top('Income',incomeTools)+income)+allocationInsight()+
+      card(top('Income')+income)+allocationInsight()+
       '</aside><div class="stack pocket-grid">'+sections+(data?deletedPockets():'')+'</div></div>';
   }
   function pocketOrderRow(b,index,pockets){
@@ -605,10 +604,11 @@ function client(installNumbers,createComponents,theme,rolloverModes){
     const chips=categories.length?'<div class="chip-strip transaction-filters" role="group" aria-label="Transaction category">'+
       expenseChip('category','','All categories',!category)+categories.map(name=>expenseChip('category',name,name,category===name)).join('')+'</div>':'';
     const more=new Set(filtered.map(x=>x.day)).size>2;
-    const toggle=more?'<button type="button" class="smallbtn transaction-toggle" data-cmd="toggle-transactions" aria-expanded="'+
-      showAllTransactions+'" aria-controls="expense-transactions">'+(showAllTransactions?'Show last 2 days':'View all')+'</button>':'';
-    const transactions=card(top('Transactions','<div class="sectionbuttons transaction-exports">'+btn('export-expenses','Export CSV','smallbtn')+
-      btn('monthly-report','Export Excel','smallbtn')+'</div>')+
+    const toggleLabel=showAllTransactions?'Show last 2 days':'View all';
+    const toggle=more?'<button type="button" class="iconbtn transaction-toggle" data-cmd="toggle-transactions" aria-expanded="'+
+      showAllTransactions+'" aria-controls="expense-transactions" aria-label="'+toggleLabel+'" title="'+toggleLabel+'">'+
+      icon(showAllTransactions?'up':'down')+'</button>':'';
+    const transactions=card(top('Transactions')+
       (chips||toggle?'<div class="transaction-tools">'+chips+toggle+'</div>':'')+
       '<div id="expense-transactions">'+(expenseGroups(filtered,false,showAllTransactions?Infinity:2)||empty('No transactions in this view.'))+'</div>',
       'transactions-card');
@@ -833,9 +833,12 @@ function client(installNumbers,createComponents,theme,rolloverModes){
   function accountMenu(mobile=false){
     const label=mobile?icon('user'):icon('user')+'<span>Account</span>'+icon('up');
     const panel=mobile?'profile-mobile':'profile-desktop';
+    const spreadsheetTools=data?'<div class="profile-tools" role="group" aria-label="Spreadsheet tools">'+
+      btn('monthly-report','Export Excel','smallbtn')+btn('export-expenses','Export CSV','smallbtn')+
+      btn('import-csv','Import budgets and expenses','smallbtn')+'</div>':'';
     return '<details class="account-menu '+panel+'" data-disclosure="'+panel+'"><summary aria-label="Account">'+label+
       '</summary><div class="profile-menu"><strong>'+safe(data?.me?.name||'Personal workspace')+'</strong>'+
-      SegmentedControl('Theme',[['light','Light'],['dark','Dark'],['system','System']],theme.choice)+
+      SegmentedControl('Theme',[['light','Light'],['dark','Dark'],['system','System']],theme.choice)+spreadsheetTools+
       '<form method="post" action="/auth/logout"><button class="smallbtn">Sign out</button></form></div></details>';
   }
   const disclosure=key=>root.querySelector('details[data-disclosure="'+CSS.escape(key)+'"]');
@@ -1062,17 +1065,17 @@ function client(installNumbers,createComponents,theme,rolloverModes){
   }
   function openCsvImport(assets=false){
     const {start,end}=data.cycle;
-    dialog.innerHTML=Modal(assets?'Import asset snapshots':'Import CSV',
+    dialog.innerHTML=Modal(assets?'Import asset snapshots':'Import budgets and expenses',
       '<form class="fields">'+(assets?'<p>Snapshots use the dates in the CSV.</p>':'<p>Budget cycle '+pretty(start)+' – '+pretty(end)+' '+end.slice(0,4)+'</p>')+
-      '<label>Reviewed CSV<input type="file" accept=".csv,text/csv" required></label>'+
+      '<label>'+(assets?'Reviewed CSV':'Reviewed Excel or CSV')+'<input type="file" accept=".csv,text/csv'+(assets?'':',.xlsx')+'" required></label>'+
       '<div class="msg" role="alert"></div><button class="btn" type="submit">Preview import</button></form>'+
       '<section aria-live="polite"></section>');
     const form=dialog.querySelector('form'), file=form.querySelector('input');
     const preview=form.querySelector('button'), message=form.querySelector('.msg');
     const summary=dialog.querySelector('section');
-    async function send(mode,csv,fingerprint){
+    async function send(mode,fileContent,fingerprint){
       const res=await fetch('/api/csv-import',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({mode,csv,start,fingerprint,kind:assets?'assets':'budget'})});
+        body:JSON.stringify({mode,...fileContent,start,fingerprint,kind:assets?'assets':'budget'})});
       const result=await res.json().catch(()=>null);
       if(!res.ok||!result)throw Error(result?.error||'Import request failed ('+res.status+').');
       return result;
@@ -1085,9 +1088,11 @@ function client(installNumbers,createComponents,theme,rolloverModes){
       preview.disabled=file.disabled=true;
       try{
         const chosen=file.files[0];
-        if(chosen.size>500000)throw Error('Choose a CSV under 500 KB.');
-        const csv=await chosen.text();
-        const result=await send('preview',csv);
+        if(chosen.size>500000)throw Error('Choose a file under 500 KB.');
+        const fileContent=!assets&&/\.xlsx$/i.test(chosen.name)?
+          {workbook:btoa(Array.from(new Uint8Array(await chosen.arrayBuffer()),byte=>String.fromCharCode(byte)).join(''))}:
+          {csv:await chosen.text()};
+        const result=await send('preview',fileContent);
         summary.innerHTML='<p>'+result.entries.length+' new · '+result.duplicates+' already imported · '+result.skipped+' skipped</p>'+
           (assets?'<p>'+safe(result.start)+' to '+safe(result.end)+'</p>':'<p>Income '+fmt(result.totals.income)+' · Allocations '+fmt(result.totals.allocation)+' · Expenses '+fmt(result.totals.expense)+'</p>');
         const outside=result.entries.filter(row=>row.action==='expense'&&(row.date<start||row.date>end)).length;
@@ -1102,7 +1107,7 @@ function client(installNumbers,createComponents,theme,rolloverModes){
           confirm.disabled=preview.disabled=file.disabled=true;
           message.textContent='';
           try{
-            const applied=await send('apply',csv,result.fingerprint);
+            const applied=await send('apply',fileContent,result.fingerprint);
             summary.textContent=applied.entries.length+' rows imported.';
             await refresh();
           }catch(error){
@@ -1397,7 +1402,18 @@ function client(installNumbers,createComponents,theme,rolloverModes){
     };
 
   }
-  function csv(kind){const rows=kind==='assets'?data.assets:data.expenses.filter(inExpenseScope).filter(x=>!category||x.category===category).map(x=>({...x,budget:getBudget(x.budget_id)?.name,scope:getBudget(x.budget_id)?.scope}));const keys=kind==='assets'?['day','name','platform','kind','classification','currency','quantity','price','fx','dep_end','residual']:['day','note','category','budget','scope','amount'];const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const blob=new Blob(['\ufeff'+[keys,...rows.map(r=>keys.map(k=>r[k]))].map(a=>a.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cornucopia-'+kind+'-'+data.cycle.today+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+  function csv(kind){
+    const useFilters=tab==='expenses'&&!reviewOpen;
+    const rows=kind==='assets'?data.assets:data.expenses.filter(x=>!useFilters||(inExpenseScope(x)&&(!category||x.category===category)))
+      .map(x=>({...x,budget:getBudget(x.budget_id)?.name,scope:getBudget(x.budget_id)?.scope}));
+    const keys=kind==='assets'?['day','name','platform','kind','classification','currency','quantity','price','fx','dep_end','residual']:
+      ['day','note','category','budget','scope','amount'];
+    const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
+    const blob=new Blob(['\ufeff'+[keys,...rows.map(r=>keys.map(k=>r[k]))].map(a=>a.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download='cornucopia-'+kind+'-'+data.cycle.today+'.csv';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }
   function showScrub(control,index){
     const kind=control.dataset.scrub;
     const plot=control.parentElement;
@@ -1525,7 +1541,10 @@ function client(installNumbers,createComponents,theme,rolloverModes){
   function showTab(next,allTransactions=false){
     tab=next;category='';reviewOpen=false;showAllTransactions=allTransactions;draw();
   }
-  document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(!el)return;const cmd=el.dataset.cmd,id=el.dataset.id;if(cmd==='current-inbox'){switchMonth('');return}if(cmd==='month'){chooseMonth();return}if(cmd==='previous'||cmd==='next'){stepMonth(cmd==='previous'?-1:1);return}if(Object.hasOwn(tabs,cmd)){location.hash=cmd;showTab(cmd,cmd==='expenses'&&id==='all');return}if(cmd==='spending-review'){
+  document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if(!el)return;const cmd=el.dataset.cmd,id=el.dataset.id;
+  const account=el.closest('.profile-tools')?.closest('.account-menu');
+  if(account){account.open=false;account.querySelector('summary').focus({preventScroll:true})}
+  if(cmd==='current-inbox'){switchMonth('');return}if(cmd==='month'){chooseMonth();return}if(cmd==='previous'||cmd==='next'){stepMonth(cmd==='previous'?-1:1);return}if(Object.hasOwn(tabs,cmd)){location.hash=cmd;showTab(cmd,cmd==='expenses'&&id==='all');return}if(cmd==='spending-review'){
     reviewOpen=!reviewOpen;
     if(reviewOpen)loadSpendingReview();
     else draw();

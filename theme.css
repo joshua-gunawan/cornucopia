@@ -159,8 +159,6 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .allocation-footer output{font-weight:600;font-variant-numeric:tabular-nums}
 .allocation-note{white-space:pre-line;overflow-wrap:anywhere}
 .allocation-entry textarea{min-height:44px;min-width:0}
-.transaction-exports{justify-content:flex-end;gap:0}
-.transaction-exports .smallbtn{white-space:nowrap}
 .report-preview{display:grid;gap:var(--s3)}
 .report-preview p:empty{display:none}
 .report-totals{margin:0;font-variant-numeric:tabular-nums}
@@ -241,9 +239,10 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .chip-strip{display:flex;flex-wrap:nowrap;gap:var(--space-chip-gap);overflow-x:auto;overscroll-behavior-x:contain;
  scrollbar-width:thin;padding:var(--s2);margin-inline:calc(-1 * var(--s2))}
 .chip-strip .filter-chip{flex:none;white-space:nowrap}
+.transactions-card>.topline{margin-bottom:var(--s1)}
 .transaction-tools{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
-.transaction-tools .transaction-filters{flex:1;min-width:0}
-.transaction-toggle{flex:none;margin-inline-start:auto;white-space:nowrap}
+.transaction-tools .transaction-filters{flex:1;min-width:0;padding-block:var(--s1)}
+.transaction-toggle{flex:none;margin-inline-start:auto}
 .category-breakdown{display:grid;justify-items:center;gap:var(--s4);margin-top:var(--s3)}
 .category-doughnut{width:min(164px,100%);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:var(--slices,var(--tint))}
 .category-doughnut>div{display:grid;place-content:center;gap:var(--s1);width:77%;height:77%;border-radius:50%;background:var(--surface);text-align:center}
@@ -272,6 +271,9 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
  border:1px solid var(--border);border-radius:var(--control);background:var(--surface);box-shadow:var(--shadow);
  font-size:var(--type-label);overflow-wrap:anywhere}
 .profile-menu .smallbtn{margin-top:var(--s1)}
+.profile-tools{display:grid;margin-top:var(--s3);padding-block:var(--s1);border-block:1px solid var(--border)}
+.profile-tools .smallbtn{justify-content:flex-start;margin:0;text-align:start}
+.profile-tools .smallbtn:hover{background:var(--tint);text-decoration:none}
 .overview-layout{display:grid;gap:var(--s8);align-items:start;min-width:0}
 .overview-charts{display:grid;gap:var(--s4);min-width:0}
 

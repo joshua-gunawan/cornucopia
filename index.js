@@ -169,13 +169,16 @@ app.post('/api/mail-relays',async(req,res)=>{
 app.post('/api/csv-import',async(req,res)=>{
   let input;
   try { input=JSON.parse(req.body); } catch {}
-  if(!input || typeof input.csv!=='string' || !['preview','apply'].includes(input.mode) ||
+  const isCsv=typeof input?.csv==='string';
+  const isWorkbook=typeof input?.workbook==='string'&&input.kind!=='assets';
+  if(!input || isCsv===isWorkbook || !['preview','apply'].includes(input.mode) ||
     (input.mode==='apply' && (typeof input.fingerprint!=='string' || !/^[a-f0-9]{64}$/.test(input.fingerprint)))) {
-    return res.status(400).json({error:'Choose a reviewed CSV and preview it before importing.'});
+    return res.status(400).json({error:'Choose a reviewed file and preview it before importing.'});
   }
   try {
     const owner=res.locals.session.subject;
-    const options={csv:input.csv,apply:input.mode==='apply',expected:input.fingerprint};
+    const csv=isWorkbook?await (await import('./budget-import-workbook.mjs')).budgetWorkbookCsv(input.workbook):input.csv;
+    const options={csv,apply:input.mode==='apply',expected:input.fingerprint};
     const result=input.kind==='assets'
       ?await importAssetCsv(client,{...options,owner})
       :await importCsv(client,{...options,start:input.start,resolveOwner:()=>owner});

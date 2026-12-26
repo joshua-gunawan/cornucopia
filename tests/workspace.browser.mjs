@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import {createHash, randomBytes} from 'node:crypto';
 import {once} from 'node:events';
+import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import test from 'node:test';
+import {strToU8,unzipSync,zipSync} from 'fflate';
 import {chromium} from 'playwright';
 
 const cycle = '2025-02-01';
@@ -130,6 +132,64 @@ test('Workspace interaction and visibility', {timeout:60000}, async t => {
     }finally{await owner.close()}
   });
 
+  await t.test('The account menu exports the selected cycle and previews a reviewed Excel import', async () => {
+    const owner = await context('a',360);
+    try{
+      const page = await owner.newPage();
+      const account = page.locator('.account-menu:visible > summary');
+      const tools = page.getByRole('group',{name:'Spreadsheet tools'});
+      await open(page,'expenses');
+      const transactions = page.locator('.transactions-card');
+      await transactions.getByRole('heading',{name:'Transactions'}).waitFor();
+      assert.equal(await transactions.getByRole('button',{name:/Export/}).count(),0);
+      await page.getByRole('button',{name:'Personal',exact:true}).click();
+      await account.click();
+      const download = page.waitForEvent('download');
+      await tools.getByRole('button',{name:'Export CSV'}).click();
+      const csv=await readFile(await (await download).path(),'utf8');
+      assert.match(csv,/Coffee/);
+      assert.doesNotMatch(csv,/Family meal|Market/);
+
+      await open(page,'home');
+      await account.click();
+      await tools.getByRole('button',{name:'Export Excel'}).click();
+      const report = page.getByRole('dialog',{name:'Monthly Excel report'});
+      const workbookDownload=page.waitForEvent('download');
+      await report.getByRole('button',{name:'Download Excel'}).click();
+      const excel=await workbookDownload;
+      assert.equal(excel.suggestedFilename(),'cornucopia-2025-02.xlsx');
+      assert.ok(unzipSync(await readFile(await excel.path()))['xl/worksheets/sheet1.xml']);
+
+      const files=unzipSync(await readFile(new URL('../reports/expense-template.xlsx',import.meta.url)));
+      const rows=[['source_row','action','scope','amount_idr','pocket','description','date','proposed_L1'],
+        ['60','allocation','personal',45000,'My commute','Planned fare','',''],
+        ['61','expense','personal',17000,'My commute','Imported fare',new Date('2024-11-03'),'Transport']];
+      const sheet=rows.map((cells,index)=>'<row r="'+(index+1)+'">'+cells.map((value,column)=>{
+        const ref=String.fromCharCode(65+column)+(index+1);
+        return typeof value==='number'?'<c r="'+ref+'"><v>'+value+'</v></c>':value instanceof Date?
+          '<c r="'+ref+'" t="d"><v>'+value.toISOString()+'</v></c>':
+          '<c r="'+ref+'" t="inlineStr"><is><t>'+value+'</t></is></c>';
+      }).join('')+'</row>').join('');
+      files['xl/worksheets/sheet1.xml']=strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+sheet+'</sheetData></worksheet>');
+      const month='2024-11-01';
+      await open(page,'budgets',month);
+      await account.click();
+      await tools.getByRole('button',{name:'Import budgets and expenses'}).click();
+      const importer = page.getByRole('dialog',{name:'Import budgets and expenses'});
+      await importer.getByLabel('Reviewed Excel or CSV').setInputFiles({name:'reviewed.xlsx',
+        mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(zipSync(files))});
+      await importer.getByRole('button',{name:'Preview import'}).click();
+      await importer.getByText('2 new · 0 already imported · 0 skipped').waitFor();
+      const cycleState=async()=> (await owner.request.get('/api/state?cycle='+month)).json();
+      assert.ok(!(await cycleState()).expenses.some(row=>row.note==='Imported fare'));
+      await importer.getByRole('button',{name:'Confirm import'}).click();
+      await importer.getByText('2 rows imported.').waitFor();
+      const imported=await cycleState();
+      assert.ok(imported.expenses.some(row=>row.note==='Imported fare'&&row.day==='2024-11-03'&&row.amount===17000));
+      assert.equal(imported.budgets.find(b=>b.id==='personal-pocket').my_allocation,45000);
+    }finally{await owner.close()}
+  });
+
   for(const width of [360,1440]){
     await t.test(`Transactions lead Expenses and filters apply before the two-day limit at ${width}px`, async () => {
       const owner = await context('a',width);
@@ -145,7 +205,9 @@ test('Workspace interaction and visibility', {timeout:60000}, async t => {
         const chips = page.getByRole('group',{name:'Transaction category'});
         await chips.getByRole('button',{name:'Food',exact:true}).click();
         assert.deepEqual(await dates(page),['2025-02-20','2025-02-18']);
-        await page.getByRole('button',{name:'View all',exact:true}).click();
+        const expand = page.getByRole('button',{name:'View all',exact:true});
+        assert.ok(await expand.locator('svg').isVisible());
+        await expand.click();
         assert.deepEqual(await dates(page),['2025-02-20','2025-02-18','2025-02-13','2025-02-10']);
         assert.equal(await chips.getByRole('button',{name:'Food',exact:true}).getAttribute('aria-pressed'),'true');
         assert.equal(await page.getByRole('button',{name:'Show last 2 days'}).getAttribute('aria-expanded'),'true');

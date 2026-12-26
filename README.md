@@ -32,6 +32,9 @@ Use the shared 4, 8, 12, 16, 24, 32, and 48 px scale in [theme.css](theme.css). 
 Recent expenses and Transactions share the expense row. Transaction text can wrap when it needs more room. Reuse `.chip-strip` for filters that should stay on one line and scroll inside their container.
 
 ## Import a reviewed month
+
+In Cornucopia, choose a budget cycle and open Account → Import budgets and expenses. Upload a reviewed UTF-8 CSV or an Excel (.xlsx) workbook with the same columns on its first worksheet. Preview the rows before confirming the import.
+
 Run the importer on your computer from this checkout with Node 24 and `npm ci`. Set the destination database URL and token in the ignored .env file. Open the app once as the intended Google user and create any missing pockets first. Keep financial CSVs outside the repo.
 
 Save your reviewed worksheet as UTF-8 CSV. Example (fictional amounts):
@@ -58,7 +61,9 @@ In Assets → Holdings → Import CSV, preview and confirm a file with `date,nam
 
 ## Download the monthly Excel report
 
-Select a budget cycle and open Expenses → Transactions → Export Excel. Review the totals and adjust any export categories before downloading. Category changes in the preview apply to that workbook. The export uses thousands of rupiah and the signed-in user's income, purchases, personal allocations, and contributions to shared pockets. A purchase covered by an allocation in the workbook shows its actual charge in Notes. The report preview also shows actual net spending across all purchases.
+Select a budget cycle and open Account → Export Excel. Review the totals and adjust any export categories before downloading. Category changes in the preview apply to that workbook. The export uses thousands of rupiah and the signed-in user's income, purchases, personal allocations, and contributions to shared pockets. A purchase covered by an allocation in the workbook shows its actual charge in Notes. The report preview also shows actual net spending across all purchases.
+
+Account → Export CSV downloads expenses for the selected cycle. On Transactions, the active scope and category filters also apply to the export.
 
 ## Spending review and monthly assets
 

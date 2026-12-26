@@ -1555,7 +1555,7 @@ function client(installNumbers,createComponents,theme,rolloverModes){
     }
     else category=id;
     draw();
-    const origin=el.matches('.category-choice')?'.category-choice':'button.pill';
+    const origin=el.matches('.category-choice')?'.category-choice':'.filter-chip';
     root.querySelector(origin+'[data-cmd="'+cmd+'"][aria-pressed="true"]')?.focus({preventScroll:true});
     return;
   }if(cmd.startsWith('export-')){csv(cmd.slice(7));return}open(cmd,id)});

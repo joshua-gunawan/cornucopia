@@ -95,6 +95,41 @@ test('Workspace interaction and visibility', {timeout:60000}, async t => {
     }finally{await owner.close()}
   });
 
+  await t.test('Expense and review chips share a compact, theme-aware selected style', async () => {
+    const owner = await context('a',360);
+    try{
+      const page = await owner.newPage();
+      const styles = button => button.evaluate(node => {
+        const label = getComputedStyle(node.firstElementChild);
+        return {font:label.fontSize,radius:label.borderRadius,fill:label.backgroundColor,height:node.offsetHeight};
+      });
+      const group = name => page.getByRole('group',{name,exact:true});
+      await open(page,'expenses');
+      const fills = new Set();
+      for(const theme of ['light','dark']){
+        await page.emulateMedia({colorScheme:theme});
+        await page.waitForFunction(theme=>document.documentElement.dataset.theme===theme,theme);
+        const selected = await styles(group('Expense scope').getByRole('button',{pressed:true}));
+        const idle = await styles(group('Expense scope').getByRole('button',{name:'Shared',exact:true}));
+        assert.equal(selected.font,'12px');
+        assert.ok(parseInt(selected.radius,10)>=selected.height && selected.height>=44);
+        assert.notEqual(selected.fill,idle.fill);
+        fills.add(selected.fill);
+        assert.equal((await styles(group('Transaction category').getByRole('button',{pressed:true}))).fill,selected.fill);
+
+        await page.getByRole('button',{name:'Spending review',exact:true}).click();
+        for(const name of ['Review window','Review scope']){
+          const filter = await styles(group(name).getByRole('button',{pressed:true}));
+          assert.equal(filter.font,selected.font);
+          assert.equal(filter.radius,selected.radius);
+          assert.equal(filter.fill,selected.fill);
+        }
+        await page.getByRole('button',{name:'Back to transactions'}).click();
+      }
+      assert.equal(fills.size,2);
+    }finally{await owner.close()}
+  });
+
   for(const width of [360,1440]){
     await t.test(`Transactions lead Expenses and filters apply before the two-day limit at ${width}px`, async () => {
       const owner = await context('a',width);

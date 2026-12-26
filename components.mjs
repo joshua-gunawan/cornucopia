@@ -3,8 +3,8 @@ export function createComponents({icon,safe}){
   const EmptyState=(message,action='')=>'<div class="empty"><p>'+safe(message)+'</p>'+action+'</div>';
   const ListRow=(body,kind='')=>'<div class="row'+(kind?' '+kind:'')+'">'+body+'</div>';
   const ProgressBar=(value,label)=>'<div class="bar" role="progressbar" aria-label="'+safe(label)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+value+'"><i style="width:'+value+'%"></i></div>';
-  const Chip=(action,id,label,pressed)=>'<button type="button" class="pill'+(pressed?' selected':'')+
-    '" data-cmd="'+action+'" data-id="'+safe(id)+'" aria-pressed="'+pressed+'">'+safe(label)+'</button>';
+  const Chip=(action,id,label,pressed)=>'<button type="button" class="filter-chip" data-cmd="'+action+
+    '" data-id="'+safe(id)+'" aria-pressed="'+pressed+'"><span>'+safe(label)+'</span></button>';
   function SegmentedControl(label,choices,active){
     return '<div class="segmented" role="group" aria-label="'+safe(label)+'">'+choices.map(([choice,name])=>
       '<button type="button" data-theme-choice="'+choice+'" aria-pressed="'+(choice===active)+'">'+icon(choice)+

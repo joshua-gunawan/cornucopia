@@ -19,6 +19,9 @@
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s6:24px;--s8:32px;--s12:48px;
   --space-row-block:var(--s1);--space-row-gap:var(--s2);--space-form-gap:var(--s3);--space-chip-gap:var(--s1);
  --type-body:.875rem;--type-label:.875rem;--type-caption:.75rem;--type-heading:1rem;--type-title:1.75rem;--type-brand:1.125rem;
+ --type-chip:var(--type-caption);--chip-height:32px;--chip-target:44px;--chip-radius:999px;
+ --chip-surface:var(--surface);--chip-text:var(--secondary);--chip-border:var(--border);--chip-hover:var(--tint);
+ --chip-selected-surface:#DCE7FF;--chip-selected-text:#274887;--chip-selected-border:#748FC8;--chip-selected-hover:#CCDDFB;
  --space-card-padding:var(--s6);--space-section-gap:var(--s6);
  --type-subheading:.875rem;--type-metric:1.125rem;
  --logo:var(--primary);--logo-leaf:#FFFFFF;--logo-leaf-small:#C3D7FC;
@@ -34,6 +37,7 @@
   --page:#0F1626;--surface:#162036;--tint:#1D2B4A;--border:#24304D;
   --ink:#E8EEFF;--secondary:#9AA7C7;--accent:#7BA3F5;--primary:#6495ED;
   --action:var(--accent);--hover:#7BA3F5;--on-action:#0B1226;--field-border:#7181A5;
+  --chip-selected-surface:#314A79;--chip-selected-text:var(--ink);--chip-selected-border:#7394D5;--chip-selected-hover:#3C588D;
   --status-green:#73D7A5;--status-amber:#F5CB79;--status-red:#FFA1AE;
   --danger:var(--status-red);--error-bg:#46272F;
   --overview-previous:#5F6E91;--overview-bar:#354766;--overview-cap:#8B9ABD;

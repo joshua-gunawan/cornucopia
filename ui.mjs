@@ -1,9 +1,10 @@
 import {installNumbers} from './numbers.mjs';
 import {createComponents} from './components.mjs';
 import {themedHead} from './theme.mjs';
-function client(installNumbers,createComponents,theme){
+import {rolloverModes} from './pockets.mjs';
+function client(installNumbers,createComponents,theme,rolloverModes){
   if(navigator.standalone||matchMedia('(display-mode: standalone)').matches)document.documentElement.classList.add('standalone');
-  const icons={calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M7 3v4 M17 3v4 M3 10h18',previous:'m15 6-6 6 6 6',next:'m9 6 6 6-6 6',eye:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',eyeOff:'M3 3l18 18 M9 6.4A12 12 0 0 1 12 6c6.4 0 10 6 10 6a16 16 0 0 1-3 3.4 M6.1 7.9A17 17 0 0 0 2 12s3.6 6 10 6a11 11 0 0 0 4.1-.8',home:'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',budgets:'M3 7h18v13H3z M4 7V5l13-2v4 M16 12h5v4h-5z',expenses:'M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2z M8 9h8 M8 13h6',assets:'M3 19h18 M5 15l5-6 4 3 6-8 M15 4h5v5',inbox:'M3 13l3-8h12l3 8v6H3z M3 13h5l2 3h4l2-3h5',user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2',shared:'M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M3 19a7 7 0 0 1 14 0 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5',plus:'M12 5v14 M5 12h14',edit:'M4 16l-1 5 5-1 13-13-4-4z M14 6l4 4',close:'M6 6l12 12 M18 6L6 18',light:'M12 4V2m0 20v-2M4 12H2m20 0h-2M6 6 4.5 4.5m15 15L18 18M6 18l-1.5 1.5m15-15L18 6M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',dark:'M20.8 15a8.7 8.7 0 0 1-11.9-11.9A9 9 0 1 0 20.8 15z',system:'M3 5h18v12H3z M8 21h8m-4-4v4',up:'m6 15 6-6 6 6',down:'m6 9 6 6 6-6',food:'M4 3v7a3 3 0 0 0 6 0V3 M7 3v18 M20 3c-4 0-6 5-6 9h6m0-9v18',transit:'M5 17V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v9H5m0-6h14M7 17v2m10-2v2M8 14h1m6 0h1',utility:'m13 2-8 12h6l-1 8 9-12h-6l1-8',gift:'M3 9h18v4H3z M5 13v8h14v-8M12 9v12m0-12c-5 0-7-2-6-4s4-1 6 4c2-5 5-6 6-4s-1 4-6 4',fashion:'m8 4-5 3 2 5 3-1v9h8v-9l3 1 2-5-5-3a4 4 0 0 1-8 0',leaf:'M5 19C2 9 10 3 21 3c0 12-6 18-14 16 M4 21l12-12'};
+  const icons={calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M7 3v4 M17 3v4 M3 10h18',previous:'m15 6-6 6 6 6',next:'m9 6 6 6-6 6',eye:'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',eyeOff:'M3 3l18 18 M9 6.4A12 12 0 0 1 12 6c6.4 0 10 6 10 6a16 16 0 0 1-3 3.4 M6.1 7.9A17 17 0 0 0 2 12s3.6 6 10 6a11 11 0 0 0 4.1-.8',home:'M3 11l9-8 9 8 M5 10v10h5v-6h4v6h5V10',budgets:'M3 7h18v13H3z M4 7V5l13-2v4 M16 12h5v4h-5z',expenses:'M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2z M8 9h8 M8 13h6',assets:'M3 19h18 M5 15l5-6 4 3 6-8 M15 4h5v5',inbox:'M3 13l3-8h12l3 8v6H3z M3 13h5l2 3h4l2-3h5',user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2',shared:'M13 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M3 19a7 7 0 0 1 14 0 M16 5a3 3 0 0 1 0 6 M18 14a5 5 0 0 1 3 5',plus:'M12 5v14 M5 12h14',edit:'M4 16l-1 5 5-1 13-13-4-4z M14 6l4 4',close:'M6 6l12 12 M18 6L6 18',note:'M5 3h9l5 5v13H5z M14 3v5h5 M8 12h8 M8 16h8',trash:'M4 7h16 M6 7l1 14h10l1-14 M9 7V4h6v3 M10 11v6 M14 11v6',light:'M12 4V2m0 20v-2M4 12H2m20 0h-2M6 6 4.5 4.5m15 15L18 18M6 18l-1.5 1.5m15-15L18 6M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',dark:'M20.8 15a8.7 8.7 0 0 1-11.9-11.9A9 9 0 1 0 20.8 15z',system:'M3 5h18v12H3z M8 21h8m-4-4v4',up:'m6 15 6-6 6 6',down:'m6 9 6 6 6-6',food:'M4 3v7a3 3 0 0 0 6 0V3 M7 3v18 M20 3c-4 0-6 5-6 9h6m0-9v18',transit:'M5 17V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v9H5m0-6h14M7 17v2m10-2v2M8 14h1m6 0h1',utility:'m13 2-8 12h6l-1 8 9-12h-6l1-8',gift:'M3 9h18v4H3z M5 13v8h14v-8M12 9v12m0-12c-5 0-7-2-6-4s4-1 6 4c2-5 5-6 6-4s-1 4-6 4',fashion:'m8 4-5 3 2 5 3-1v9h8v-9l3 1 2-5-5-3a4 4 0 0 1-8 0',leaf:'M5 19C2 9 10 3 21 3c0 12-6 18-14 16 M4 21l12-12'};
   const icon=(key)=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[key]+'"/></svg>';
   const tabs={home:'Overview',budgets:'Budgets',expenses:'Expenses',assets:'Assets',inbox:'Suggestions'};
   const tabFromHash=()=>Object.hasOwn(tabs,location.hash.slice(1))?location.hash.slice(1):'home';
@@ -35,11 +36,13 @@ function client(installNumbers,createComponents,theme){
     return '<span class="compact-money" title="'+sign+exactMoney(Math.abs(value))+'">'+sign+'Rp'+compactNumber(Math.abs(value))+'</span>';
   }
   const pretty=d=>d?new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}):'';
-  const btn=(action,text,cl='btn',id='')=>'<button type="button" class="'+cl+'" data-cmd="'+action+'" data-id="'+safe(id)+'">'+text+'</button>';
+  const btn=(action,text,cl='btn',id='',title='')=>'<button type="button" class="'+cl+'" data-cmd="'+action+'" data-id="'+safe(id)+'"'+
+    (title?' title="'+safe(title)+'"':'')+'>'+text+'</button>';
   const inboxMark=count=>'<span class="inbox-symbol" aria-hidden="true">'+icon('inbox')+
     '<span class="inbox-count">'+(count>99?'99+':count)+'</span></span>';
   const {Card:card,EmptyState:empty,ListRow,ProgressBar,Chip:expenseChip,SegmentedControl,Skeleton,PageHeader,Sidebar,BottomNav,PageShell,Modal}=createComponents({icon,safe});
-  const iconAction=(action,key,label,id)=>btn(action,icon(key)+'<span class="sr">'+safe(label)+'</span>','iconbtn row-action',id);
+  const iconAction=(action,key,label,id,style='')=>btn(action,icon(key)+'<span class="sr">'+safe(label)+'</span>',
+    'iconbtn row-action'+(style?' '+style:''),id,label);
   const sum=(arr,fn)=>arr.reduce((v,r)=>v+Number(fn(r)||0),0);
   const getBudget=id=>id===null?{name:'Unbudgeted',scope:'personal'}:data.budgets.find(b=>String(b.id)===String(id));
   const activePockets=()=>data.budgets.filter(b=>!b.archived_at);
@@ -62,9 +65,9 @@ function client(installNumbers,createComponents,theme){
     const bar=ProgressBar(usage,'Budget used');
     const actions=(b.allocation_note?'<p class="bartext allocation-note">'+safe(b.allocation_note)+'</p>':'')+
       '<div class="sectionbuttons">'+iconAction('budget','edit','Edit pocket',b.id)+
-      btn('allocation-note',b.allocation_note?'Edit allocation note':'Add allocation note','smallbtn',b.id)+match+
-      btn('archive-pocket','Delete pocket','smallbtn danger-action',b.id)+'</div>';
-    parts.push(b.rollover?'Rolls over':'Resets each month');
+      iconAction('allocation-note','note',b.allocation_note?'Edit allocation note':'Add allocation note',b.id)+match+
+      iconAction('archive-pocket','trash','Delete pocket',b.id,'danger-action')+'</div>';
+    parts.push(rolloverModes[b.rollover].summary);
     return '<details data-disclosure="pocket:'+safe(b.id)+'" class="pocket-row'+(remaining<0?' warn':'')+'"><summary><span>'+safe(b.name)+(remaining<0&&!amountsHidden?' <small class="budget-over">Over budget</small>':'')+'</span><b>'+fmt(remaining)+'</b></summary>'+
       bar+'<p class="bartext">'+parts.join(' · ')+'</p>'+actions+'</details>';
   }
@@ -1280,7 +1283,7 @@ function client(installNumbers,createComponents,theme){
         field('limit_idr','Cycle allocation (IDR)','number',pocket?.base_limit??pocket?.limit_idr??0,'min="0" step="1"')+
         '<p class="muted" data-funded hidden>Use Allocate income to fund this pocket.</p>'+
         select('type','Allocation type',allocationTypes,pocket?.type||'unassigned')+
-        select('rollover','At month end',[['reset','Reset remaining balance'],['rollover','Carry positive balance forward']],pocket?.rollover?'rollover':'reset'),
+        select('rollover','At month end',rolloverModes.map(({value,label})=>[value,label]),rolloverModes[pocket?.rollover??0].value),
         'budget','Save pocket',pocket?{id:pocket.id,scope:pocket.scope}:{});
       const form=dialog.querySelector('form'),limit=form.elements.limit_idr;
       if(settingAllocationType)form.elements.type.focus();
@@ -1601,4 +1604,4 @@ function client(installNumbers,createComponents,theme){
   setInterval(backgroundRefresh,20000);
   draw();refresh();
 }
-export function shell(){return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Cornucopia"><link rel="manifest" href="/manifest.webmanifest"><title>Cornucopia · Personal finance</title>'+themedHead+'</head><body><div id="app"></div><div id="pull-status" role="status"></div><dialog class="modal" aria-labelledby="modal-title"></dialog><script>('+client.toString()+')('+installNumbers.toString()+','+createComponents.toString()+',cornucopiaTheme)<\/script></body></html>'}
+export function shell(){return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Cornucopia"><link rel="manifest" href="/manifest.webmanifest"><title>Cornucopia · Personal finance</title>'+themedHead+'</head><body><div id="app"></div><div id="pull-status" role="status"></div><dialog class="modal" aria-labelledby="modal-title"></dialog><script>('+client.toString()+')('+installNumbers.toString()+','+createComponents.toString()+',cornucopiaTheme,'+JSON.stringify(rolloverModes)+')<\/script></body></html>'}

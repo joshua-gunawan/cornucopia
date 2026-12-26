@@ -1,4 +1,4 @@
-import {pocketLedger} from './pockets.mjs';
+import {pocketLedger,rolloverModes} from './pockets.mjs';
 import {monthlyReport, spendingCategories} from './monthly-report.mjs';
 import {assetTrendChange, lastCompletedClose, monthlyAssetSummary, reviewPeriods, spendingReview} from './finance-review.mjs';
 class InputError extends Error {}
@@ -227,8 +227,8 @@ export async function api(req,env,user,email=''){
  const changes=[q("INSERT INTO budgets(id,owner,name,scope,type) VALUES(?,?,?,?,COALESCE(?,'unassigned')) ON CONFLICT(id) DO UPDATE SET name=excluded.name,type=COALESCE(?,budgets.type) WHERE "+visible+" AND archived_at IS NULL",id,user,name,scope,pocketType,pocketType,user),
  q("INSERT INTO limits_by_cycle SELECT id,?,? FROM budgets WHERE id=? AND "+visible+" AND archived_at IS NULL ON CONFLICT(budget_id,start) DO UPDATE SET amount=excluded.amount",start,limit,id,user)];
  if(x.rollover!==undefined){
-  check(['reset','rollover'].includes(x.rollover),'Choose a month-end rule.');
-  const roll=Number(x.rollover==='rollover');
+  const roll=rolloverModes.findIndex(mode=>mode.value===x.rollover);
+  check(roll>=0,'Choose a month-end rule.');
   changes.push(q("INSERT INTO pocket_rules(budget_id,start,rollover) SELECT id,?,? FROM budgets WHERE id=? AND "+visible+" AND archived_at IS NULL AND COALESCE((SELECT rollover FROM pocket_rules WHERE budget_id=budgets.id AND start<=? ORDER BY start DESC LIMIT 1),0)<>? ON CONFLICT(budget_id,start) DO UPDATE SET rollover=excluded.rollover",start,roll,id,user,start,roll));
  }
  const [saved]=await db.batch(changes);

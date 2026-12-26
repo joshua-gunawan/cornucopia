@@ -306,6 +306,27 @@ test('two users, cycle balances, approvals and private assets',async()=>{
  assert.equal((await readPocket('a','2025-04-01')).opening,0);
  assert.equal((await readPocket('b','2025-02-01')).adjustment,-10000);
  assert.equal((await readPocket('b','2025-02-01')).rollover,1);
+
+ const rules=sql.prepare('SELECT * FROM pocket_rules ORDER BY budget_id,start');
+ const existingRules=rules.all();
+ sql.exec(readFileSync('drizzle/0013_signed_pocket_rollover.sql','utf8'));
+ assert.deepEqual(rules.all(),existingRules);
+ assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(),[]);
+ const setRollover=rollover=>monthPost('b','budget',{...trip,id:'trip',rollover},'2025-03-01');
+ assert.equal((await setRollover('invalid')).status,400);
+ assert.equal((await setRollover('carry-balance')).status,200);
+ assert.equal((await post('b','expense',{id:'over-budget-fare',budget_id:'trip',amount:750000,note:'Tickets',day:'2025-03-05'})).status,200);
+ assert.equal((await readPocket('a','2025-03-01')).bank_balance,-110000);
+ for(const user of ['a','b']){
+  const april=await readPocket(user,'2025-04-01');
+  assert.equal(april.rollover,2);
+  assert.equal(april.opening,-110000);
+  assert.equal(april.bank_balance,390000);
+  assert.equal((await readPocket(user,'2025-05-01')).opening,390000);
+ }
+ assert.equal((await setRollover('rollover')).status,200);
+ assert.equal((await readPocket('a','2025-04-01')).opening,0);
+ assert.equal((await readPocket('a','2025-03-01')).opening,140000);
 });
 
 test('Misc merge preserves scoped balances and historical carry',()=>{

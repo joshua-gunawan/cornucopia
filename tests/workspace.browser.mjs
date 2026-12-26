@@ -163,6 +163,35 @@ test('Workspace interaction and visibility', {timeout:60000}, async t => {
     });
   }
 
+  await t.test('Pocket actions have icons and the full balance rule can be saved', async () => {
+    const owner = await context('a',360);
+    try{
+      const page = await owner.newPage();
+      await open(page,'budgets');
+      const row = pocket(page,'personal-pocket');
+      await row.locator('summary').click();
+      for(const name of ['Add allocation note','Delete pocket']){
+        const button = row.getByRole('button',{name,exact:true});
+        assert.ok(await button.locator('svg').isVisible());
+        assert.equal(await button.getAttribute('title'),name);
+      }
+      await row.getByRole('button',{name:'Edit pocket'}).click();
+      const form = page.getByRole('dialog',{name:'Edit pocket'});
+      const monthEnd = form.getByRole('combobox',{name:'At month end'});
+      assert.deepEqual(await monthEnd.locator('option').allTextContents(),
+        ['Reset remaining balance','Carry positive balance forward','Carry full balance forward']);
+      await monthEnd.selectOption({label:'Carry full balance forward'});
+      await form.getByRole('button',{name:'Save pocket'}).click();
+      await row.getByText('Carries positive and negative balances',{exact:false}).waitFor();
+
+      await open(page,'budgets','2025-03-01');
+      await row.locator('summary').click();
+      await row.getByText('Rp60.000 carried in',{exact:false}).waitFor();
+      await row.getByRole('button',{name:'Edit pocket'}).click();
+      assert.equal(await monthEnd.inputValue(),'carry-balance');
+    }finally{await owner.close()}
+  });
+
   await t.test('Personal and shared pockets can be recovered with the original transactions and allocations', async () => {
     const owner = await context('a',360), partner = await context('b');
     try{

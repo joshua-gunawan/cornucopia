@@ -81,7 +81,6 @@ textarea{resize:vertical;min-height:88px}.assetitem summary,.import summary{min-
 .pocket-row[open]{padding-bottom:var(--s2)}
 .pocket-row summary:focus-visible{outline:2px solid var(--action)}
 .pocket-row .sectionbuttons{gap:var(--s1)}
-.pocket-row [data-cmd="match-pocket"]{font-size:var(--type-caption);padding-inline:var(--s1)}
 .danger-action{color:var(--danger)}
 .manage-visibility>summary{display:flex;align-items:center;gap:var(--s2);min-height:44px;font-size:var(--type-label);font-weight:600;list-style:none}
 .manage-visibility>summary::-webkit-details-marker{display:none}

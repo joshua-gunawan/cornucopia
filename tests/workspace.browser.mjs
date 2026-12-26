@@ -170,11 +170,15 @@ test('Workspace interaction and visibility', {timeout:60000}, async t => {
       await open(page,'budgets');
       const row = pocket(page,'personal-pocket');
       await row.locator('summary').click();
-      for(const name of ['Add allocation note','Delete pocket']){
+      for(const name of ['Add allocation note','Match bank balance','Delete pocket']){
         const button = row.getByRole('button',{name,exact:true});
         assert.ok(await button.locator('svg').isVisible());
         assert.equal(await button.getAttribute('title'),name);
       }
+      await row.getByRole('button',{name:'Match bank balance'}).click();
+      const match = page.getByRole('dialog',{name:'Match My commute to bank'});
+      await match.getByRole('heading',{name:'Match My commute to bank'}).waitFor();
+      await match.getByRole('button',{name:'Close'}).click();
       await row.getByRole('button',{name:'Edit pocket'}).click();
       const form = page.getByRole('dialog',{name:'Edit pocket'});
       const monthEnd = form.getByRole('combobox',{name:'At month end'});
